@@ -148,6 +148,16 @@ Who changed what, where and when, from the history: **⌘P / Ctrl+P → Insights
 - **Hotspots:** the files changed most often, and by how many people (**busy** at 4 or more): where bugs and merge conflicts tend to come from. Click one to see who changed it.
 - The folder and person you chose show as chips; × takes one off. **Ignore generated files** (on by default) leaves out lock files and vendored or generated code (`package-lock.json`, `Cargo.lock`, `vendor/`, `*.min.js`, `schema.rb`, …), whose line counts would drown the rest.
 
+## Fix up an older commit
+
+Found a mistake in a commit you made earlier on the branch? Stage the fix (whole files, hunks or [single lines](#features)), then **Fix up…** next to the Commit button, and pick the commit to fold it into. Commits that changed the staged files are marked **changed these files**: usually the one you want. You can also right-click a commit in the history → **Fix up with the staged changes**, or **⌘P → Fix up a commit…**.
+
+- The commit keeps its message; the commits after it are replayed on top (`git commit --fixup` then `git rebase --autosquash`, with no editor). Unstaged changes are kept aside and put back.
+- Commits that are already pushed are marked **pushed** and ask first: folding into them rewrites them and the commits after them, so you'll need to force-push.
+- Only the branch's own commits back to the last merge are offered (rebasing past a merge would flatten it).
+- If a later commit changed the same lines, the rebase stops on the conflict like any other (resolve it in the conflict editor, or abort).
+- **Undo** (⌘Z) puts the branch back and the fix back in the staging area.
+
 ## Undo
 
 Git operations done in Margin can be undone: **⌘Z / Ctrl+Z** (when you're not typing in a text field), the **Undo** button next to the "done" message, or **⌘P → Undo "…"**, whose hint says what it will do ("main at 1a2b3c4d", "feat/login restored"). **⌘⇧Z / Ctrl+Shift+Z** (or Ctrl+Y) redoes. Up to 50 operations per repository tab can be undone, newest first, until Margin quits.

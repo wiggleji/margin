@@ -71,6 +71,9 @@ fn working(ui: &mut Ui, rv: &mut RepoView, prefs: &mut crate::diff_view::DiffPre
             if ui.add_enabled_ui(can, |ui| crate::widgets::primary_button(ui, &label)).inner.on_hover_text(format!("Commit the staged changes ({enter})")).clicked() {
                 actions.push(Action::Commit);
             }
+            if staged_n > 0 && !rv.amend && ui.small_button("Fix up…").on_hover_text("Fold the staged changes into an earlier commit of this branch instead of making a new one").clicked() {
+                actions.push(Action::OpenFixup);
+            }
             if ui.checkbox(&mut rv.amend, "Amend").changed() && rv.amend && rv.commit_msg.trim().is_empty() {
                 rv.commit_msg = rv.repo.last_commit_message().unwrap_or_default();
             }

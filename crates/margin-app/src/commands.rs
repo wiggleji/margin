@@ -83,6 +83,7 @@ pub fn build(app: &MarginApp) -> Vec<Command> {
     if let Some(p) = rv.redo.last() {
         v.push(c(Group::Commit, &format!("Redo “{}”", p.label), &format!("{} · {}", p.describe_redo(), keys("⌘⇧Z", "Ctrl+Shift+Z")), "redo again", vec![], act(|_| vec![Action::RedoGit])));
     }
+    v.push(c(Group::Commit, "Fix up a commit…", "fold the staged changes into an earlier commit", "fixup amend older commit squash autosquash fold", vec![], act(|_| vec![Action::OpenFixup])));
     operation(rv, &mut v);
     remote(&remote_items, &remote_branch_items, &mut v);
     commit(rv, &mut v);

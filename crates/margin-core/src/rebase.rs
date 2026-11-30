@@ -170,9 +170,130 @@ impl Repo {
     }
 }
 
+/// A commit the staged changes can be folded into.
+#[derive(Debug, Clone)]
+pub struct FixupTarget {
+    pub item: Item,
+    /// It changed one of the staged files (likely the one to fix).
+    pub touches: bool,
+}
+
+/// Commits the staged changes can be folded into: the current branch's
+/// own commits, newest first, back to the first merge or `limit`, marking
+/// the ones that changed a staged file. `pushed` marks ones already on a
+/// remote branch (folding into them rewrites them).
+pub fn fixup_targets(repo: &Repo, limit: usize) -> Result<Vec<FixupTarget>> {
+    let max = format!("--max-count={limit}");
+    let staged = repo.run(&["diff", "--cached", "--name-only", "-z"])?;
+    let mut args = vec!["log", "--first-parent", &max, "--format=%H", "HEAD", "--"];
+    args.extend(staged.split('\0').filter(|p| !p.is_empty()));
+    let touched = if args.len() > 6 { repo.run(&args)? } else { String::new() };
+    let touched: std::collections::HashSet<&str> = touched.lines().collect();
+    Ok(branch_commits(repo, limit)?.into_iter().map(|item| FixupTarget { touches: touched.contains(item.id.as_str()), item }).collect())
+}
+
+fn branch_commits(repo: &Repo, limit: usize) -> Result<Vec<Item>> {
+    let max = format!("--max-count={limit}");
+    let out = repo.run(&["log", "--first-parent", &max, "--format=%H%x1f%P%x1f%an%x1f%at%x1f%s%x1e", "HEAD"])?;
+    let unpushed = repo.run(&["rev-list", &max, "HEAD", "--not", "--remotes"]).unwrap_or_default();
+    let unpushed: std::collections::HashSet<&str> = unpushed.lines().collect();
+    let mut items = vec![];
+    for r in out.split('\x1e') {
+        let f: Vec<&str> = r.trim_start_matches('\n').splitn(5, '\x1f').collect();
+        if f.len() < 5 {
+            continue;
+        }
+        // a merge can't be folded into, and rebasing past one would flatten it
+        if f[1].split_whitespace().count() > 1 {
+            break;
+        }
+        items.push(Item { id: f[0].to_string(), author: f[2].to_string(), time: f[3].parse().unwrap_or(0), subject: f[4].to_string(), message: String::new(), pushed: !unpushed.contains(f[0]) });
+    }
+    Ok(items)
+}
+
+impl Repo {
+    /// Fold the staged changes into `target`, an earlier commit of the
+    /// current branch: commit them as `fixup! …`, then rebase with
+    /// `--autosquash` (no editor). The commit keeps its message; the commits
+    /// after it are replayed. Unstaged changes are kept (`--autostash`). A
+    /// conflict stops the rebase like any other.
+    pub fn fixup(&self, target: &str) -> Result<String> {
+        check_rev(target)?;
+        if self.run(&["diff", "--cached", "--quiet"]).is_ok() {
+            bail!("nothing is staged: stage the changes to fold in first");
+        }
+        if self.run(&["merge-base", "--is-ancestor", target, "HEAD"]).is_err() {
+            bail!("{target} is not a commit of the current branch");
+        }
+        let range = format!("{target}..HEAD");
+        let parents = self.run(&["rev-list", "--parents", "-n", "1", target])?;
+        let parents = parents.split_whitespace().count() - 1;
+        if parents > 1 || !self.run(&["rev-list", "--merges", "--max-count=1", &range])?.trim().is_empty() {
+            bail!("there's a merge between that commit and now; folding into it would flatten the merge");
+        }
+        self.run(&["commit", "-q", "--fixup", target])?;
+        let base = format!("{target}^");
+        let mut args = vec!["rebase", "-q", "-i", "--autosquash", "--autostash"];
+        if parents == 0 {
+            args.push("--root");
+        } else {
+            args.push(&base);
+        }
+        // (":" accepts git's own autosquash plan as is)
+        self.run_env(&args, &[("GIT_SEQUENCE_EDITOR", ":")])?;
+        Ok(format!("folded into {}", &target[..8.min(target.len())]))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fixup_folds_staged_changes_into_an_older_commit() {
+        let d = std::env::temp_dir().join(format!("margin-fixup-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let g = |args: &[&str]| {
+            let o = std::process::Command::new("git").arg("-C").arg(&d).args(["-c", "init.defaultBranch=main", "-c", "commit.gpgsign=false"]).args(args).output().unwrap();
+            assert!(o.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&o.stderr));
+            String::from_utf8_lossy(&o.stdout).trim().to_string()
+        };
+        g(&["init", "-q"]);
+        g(&["config", "user.name", "Mina"]);
+        g(&["config", "user.email", "mina@example.com"]);
+        g(&["config", "core.autocrlf", "false"]);
+        for (f, msg) in [("a.txt", "first"), ("b.txt", "add b"), ("c.txt", "add c")] {
+            std::fs::write(d.join(f), format!("{msg}\n")).unwrap();
+            g(&["add", f]);
+            g(&["commit", "-qm", msg]);
+        }
+        let r = Repo::open(&d).unwrap();
+        assert!(r.fixup("HEAD~1").is_err(), "nothing staged");
+        // fold a fix to b.txt into "add b", with another file left unstaged
+        std::fs::write(d.join("b.txt"), "add b, fixed\n").unwrap();
+        g(&["add", "b.txt"]);
+        let targets = fixup_targets(&r, 10).unwrap();
+        assert_eq!(targets.iter().map(|t| t.item.subject.as_str()).collect::<Vec<_>>(), ["add c", "add b", "first"]);
+        assert_eq!(targets.iter().map(|t| t.touches).collect::<Vec<_>>(), [false, true, false]);
+        let add_b = targets[1].item.id.clone();
+        std::fs::write(d.join("c.txt"), "work in progress\n").unwrap();
+        r.fixup(&add_b).unwrap();
+        assert_eq!(g(&["log", "--format=%s"]), "add c\nadd b\nfirst");
+        assert_eq!(g(&["show", "HEAD~1:b.txt"]), "add b, fixed");
+        assert_ne!(g(&["rev-parse", "HEAD~1"]), add_b);
+        assert_eq!(g(&["status", "--porcelain"]), "M c.txt"); // unstaged work kept
+
+        // into the very first commit (no parent)
+        std::fs::write(d.join("a.txt"), "first, fixed\n").unwrap();
+        g(&["add", "a.txt"]);
+        std::fs::write(d.join("c.txt"), "add c\n").unwrap();
+        let first = g(&["rev-list", "--max-parents=0", "HEAD"]);
+        r.fixup(&first).unwrap();
+        assert_eq!(g(&["log", "--format=%s"]), "add c\nadd b\nfirst");
+        assert_eq!(g(&["show", "HEAD~2:a.txt"]), "first, fixed");
+    }
 
     fn step(id: &str, action: Action) -> Step {
         Step { id: id.into(), action }
