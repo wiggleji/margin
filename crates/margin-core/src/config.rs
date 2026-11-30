@@ -206,6 +206,21 @@ pub struct Settings {
     pub ui_font: Option<FontChoice>,
     #[serde(default)]
     pub code_font: Option<FontChoice>,
+    /// System notifications when your GitHub Actions runs finish (Settings → Fetch).
+    #[serde(default)]
+    pub ci_notify: CiNotify,
+}
+
+/// Which finished CI runs notify you.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CiNotify {
+    /// Only failures (the default).
+    #[default]
+    Failures,
+    /// Failures and passes.
+    All,
+    Off,
 }
 
 /// Where a repository's tasks come from (Settings → Tasks).
@@ -244,7 +259,7 @@ fn yes() -> bool {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { auto_fetch: false, auto_fetch_minutes: default_fetch_minutes(), update_check: true, update_auto: true, sync_folder: None, synced_repos: vec![], ticket_url: None, theme: None, font_size: None, ui_font_size: None, ui_font: None, code_font: None, repo_tasks: Default::default(), tasks_prompted: vec![], jira: None, github_hosts: vec![] }
+        Settings { ci_notify: CiNotify::Failures, auto_fetch: false, auto_fetch_minutes: default_fetch_minutes(), update_check: true, update_auto: true, sync_folder: None, synced_repos: vec![], ticket_url: None, theme: None, font_size: None, ui_font_size: None, ui_font: None, code_font: None, repo_tasks: Default::default(), tasks_prompted: vec![], jira: None, github_hosts: vec![] }
     }
 }
 

@@ -18,7 +18,9 @@
 //! * `insights` – who changed what, where and when (git log --numstat).
 //! * `file_history` – one file through time: its commits (following renames) and blame.
 //! * `undo`     – undo / redo for git operations (what they changed in the local refs).
+//! * `ci`       – CI notifications: which GitHub Actions runs just finished.
 
+pub mod ci;
 pub mod config;
 pub mod conflict;
 pub mod detached;

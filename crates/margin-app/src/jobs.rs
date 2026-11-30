@@ -71,6 +71,11 @@ pub enum Msg {
     UpdateStaged(Result<(margin_core::update::Release, PathBuf), String>),
     /// Installing the `margin` terminal command finished.
     CliInstalled(Result<String, String>),
+    /// GitHub Actions runs of a repository (None: unchanged since `etag`),
+    /// with who's signed in (to pick out your runs).
+    CiRuns { workdir: PathBuf, login: Option<String>, result: Result<Option<(Vec<margin_core::ci::Run>, Option<String>)>, String> },
+    /// A CI notification was clicked: show that repository and branch.
+    CiClicked { workdir: PathBuf, branch: String },
     /// Background auto-fetch finished (kept separate from `OpDone` so it never
     /// touches the busy state of a user-started operation).
     AutoFetched { workdir: PathBuf, result: Result<String, String> },
@@ -108,6 +113,7 @@ impl Msg {
             | Msg::OpDone { workdir, .. }
             | Msg::UndoDone { workdir, .. }
             | Msg::FixupTargets { workdir, .. }
+            | Msg::CiRuns { workdir, .. }
             | Msg::AutoFetched { workdir, .. }
             | Msg::CodeSearch { workdir, .. }
             | Msg::Mentions { workdir, .. }
@@ -126,7 +132,7 @@ impl Msg {
             | Msg::ReviewSubmitted { workdir, .. }
             | Msg::OpenPrs { workdir, .. }
             | Msg::Detached { workdir, .. } => Some(workdir),
-            Msg::Task { .. } | Msg::MyTasks(_) | Msg::AccountTest { .. } | Msg::CliInstalled(_) | Msg::UpdateChecked { .. } | Msg::UpdateStaged(_) => None,
+            Msg::Task { .. } | Msg::MyTasks(_) | Msg::AccountTest { .. } | Msg::CliInstalled(_) | Msg::CiClicked { .. } | Msg::UpdateChecked { .. } | Msg::UpdateStaged(_) => None,
         }
     }
 }
@@ -152,6 +158,16 @@ impl Jobs {
             let _ = tx.send(f());
             ctx.request_repaint();
         });
+    }
+
+    /// Post a message later from a thread of its own (not counted as work
+    /// in flight), e.g. when a notification is clicked.
+    pub fn poster(&self) -> impl Fn(Msg) + Send + 'static {
+        let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
+        move |m| {
+            let _ = tx.send(m);
+            ctx.request_repaint();
+        }
     }
 
     pub fn poll(&mut self) -> Vec<Msg> {

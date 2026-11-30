@@ -237,7 +237,7 @@ impl SettingsTab {
             SettingsTab::Appearance => "Appearance",
             SettingsTab::Accounts => "Accounts",
             SettingsTab::Sync => "Notes sync",
-            SettingsTab::Fetch => "Fetch",
+            SettingsTab::Fetch => "Fetch & CI",
             SettingsTab::Tasks => "Tasks",
             SettingsTab::Diffs => "Diffs",
             SettingsTab::Updates => "Updates",
@@ -248,7 +248,7 @@ impl SettingsTab {
             SettingsTab::Appearance => "How Margin looks. Themes apply right away.",
             SettingsTab::Accounts => "Connect GitHub and Jira: pull request status, issue titles and My tasks.",
             SettingsTab::Sync => "Keep notes in a folder that iCloud Drive, Dropbox or Google Drive already syncs, so they follow you to other computers.",
-            SettingsTab::Fetch => "Keep remote branches up to date in the background.",
+            SettingsTab::Fetch => "Keep remote branches up to date in the background, and hear when CI finishes.",
             SettingsTab::Tasks => "Where task keys such as PROJ-123 or #123 come from, for each repository.",
             SettingsTab::Diffs => "How diffs open.",
             SettingsTab::Updates => "New versions of Margin, straight from GitHub Releases.",
@@ -473,6 +473,11 @@ pub struct RepoView {
     /// Set while navigating back/forward so the move isn't recorded again.
     pub navigating: bool,
     pub opened_at: std::time::Instant,
+    /// CI notifications: this repository's Actions runs as last seen, the
+    /// last look, and whether one is under way.
+    pub ci: margin_core::ci::CiWatch,
+    pub ci_polled: Option<std::time::Instant>,
+    pub ci_polling: bool,
     /// Last successful fetch (manual, pull, or automatic).
     pub last_fetch: Option<std::time::Instant>,
     pub auto_fetching: bool,
@@ -575,6 +580,9 @@ impl RepoView {
             hist_pos: 0,
             navigating: false,
             opened_at: std::time::Instant::now(),
+            ci: Default::default(),
+            ci_polled: None,
+            ci_polling: false,
             last_fetch: None,
             auto_fetching: false,
             stale: true,
@@ -704,6 +712,8 @@ pub struct MarginApp {
     pub status_undo: Vec<String>,
     /// The status line offers Undo (false) or Redo (true) for the last git operation.
     pub status_git: Option<bool>,
+    /// Who's signed in on each GitHub host (for CI notifications: your runs).
+    ci_logins: HashMap<String, String>,
     pub palette: Option<crate::palette::Palette>,
     /// Focus the commit search box on the next frame (Edit → Find Commits).
     pub focus_search: bool,
@@ -764,6 +774,7 @@ impl MarginApp {
             pending_copy: None,
             status_undo: vec![],
             status_git: None,
+            ci_logins: HashMap::new(),
             palette: None,
             focus_search: false,
             diff_hovered: false,
@@ -1232,6 +1243,9 @@ impl MarginApp {
                 Ok(_) => self.info(format!("{name}: {label} done")),
                 Err(e) => self.err(format!("{name}: {label} failed: {e}")),
             }
+        }
+        if let Msg::CiRuns { workdir, login, result } = m {
+            return self.on_ci_runs(workdir, login, result);
         }
         let tab = idx.map(|i| &mut self.others[i]);
         match m {
@@ -2466,6 +2480,20 @@ impl MarginApp {
                     *targets = Some(result);
                 }
             }
+            Msg::CiRuns { workdir, login, result } => self.on_ci_runs(workdir, login, result),
+            Msg::CiClicked { workdir, branch } => {
+                // bring Margin forward on that repository, at the branch
+                self.ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                self.ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                self.ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                if let Some(i) = self.tab_index_of(&workdir) {
+                    self.handle(Action::SwitchTab(i));
+                }
+                let tip = self.rv.as_ref().filter(|rv| rv.repo.workdir == workdir).and_then(|rv| rv.snap.as_ref()).and_then(|s| s.refs.iter().find(|r| r.kind == margin_core::git::RefKind::Local && r.name == branch).map(|r| r.target.clone()));
+                if let Some(id) = tip {
+                    self.handle(Action::JumpTo(id));
+                }
+            }
             Msg::UndoDone { redo, point, result, message, .. } => {
                 self.busy = None;
                 let Some(rv) = &mut self.rv else { return };
@@ -3617,6 +3645,7 @@ impl eframe::App for MarginApp {
             }
         }
         self.auto_fetch_tick(&ctx);
+        self.ci_tick(&ctx);
         self.update_tick(&ctx);
         self.dialogs(&ctx);
         self.settings_window(&ctx, &mut actions);
@@ -3679,6 +3708,80 @@ impl MarginApp {
 
     /// Start a background fetch when due; otherwise ask egui to wake us at the
     /// due time (no polling thread, no repaints in between).
+    /// CI notifications: look at each open repository's GitHub Actions runs
+    /// once a minute (a conditional request: free when nothing changed).
+    fn ci_tick(&mut self, ctx: &egui::Context) {
+        use margin_core::config::CiNotify;
+        if self.settings.ci_notify == CiNotify::Off {
+            return;
+        }
+        const EVERY: std::time::Duration = std::time::Duration::from_secs(60);
+        let now = std::time::Instant::now();
+        let mut soonest = EVERY;
+        let logins = self.ci_logins.clone();
+        let mut jobs = vec![];
+        for rv in self.rv.iter_mut().chain(self.others.iter_mut()) {
+            let Some(gh) = rv.github.clone() else { continue };
+            if rv.ci_polling {
+                continue;
+            }
+            // (the first look a few seconds after opening the repository)
+            let due = rv.ci_polled.map_or(rv.opened_at + std::time::Duration::from_secs(5), |t| t + EVERY);
+            if now < due {
+                soonest = soonest.min(due - now);
+                continue;
+            }
+            rv.ci_polling = true;
+            rv.ci_polled = Some(now);
+            let login = logins.get(&gh.repo.host).cloned();
+            jobs.push((rv.repo.workdir.clone(), gh, rv.ci.etag.clone(), login));
+        }
+        for (workdir, gh, etag, login) in jobs {
+            self.jobs.spawn(move || {
+                let login = login.or_else(|| gh.viewer_login().ok());
+                Msg::CiRuns { workdir, result: gh.workflow_runs(etag.as_deref()).map_err(|e| e.0), login }
+            });
+        }
+        ctx.request_repaint_after(soonest);
+    }
+
+    /// Runs came back: notify about yours that just finished (failures, or
+    /// all, per Settings).
+    fn on_ci_runs(&mut self, workdir: PathBuf, login: Option<String>, result: Result<Option<(Vec<margin_core::ci::Run>, Option<String>)>, String>) {
+        use margin_core::ci::Outcome;
+        use margin_core::config::CiNotify;
+        let notify = self.settings.ci_notify;
+        let Some(rv) = self.rv.iter_mut().chain(self.others.iter_mut()).find(|t| t.repo.workdir == workdir) else { return };
+        rv.ci_polling = false;
+        if let (Some(l), Some(gh)) = (&login, &rv.github) {
+            self.ci_logins.insert(gh.repo.host.clone(), l.clone());
+        }
+        // (errors are quiet: no Actions, no access, offline; tried again in a minute)
+        let Ok(Some((runs, etag))) = result else { return };
+        rv.ci.etag = etag;
+        let finished = rv.ci.update(&runs, login.as_deref().unwrap_or(""));
+        let repo_name = rv.repo.name();
+        let mut status = None;
+        for f in finished {
+            let r = &f.run;
+            let (title, failed) = match f.outcome {
+                Outcome::Failed => (format!("✗ CI failed on {}", r.branch), true),
+                Outcome::Passed => (format!("✓ CI passed on {}", r.branch), false),
+            };
+            status = Some((format!("{title} · {} ({repo_name})", r.name), failed));
+            if notify == CiNotify::Failures && !failed {
+                continue;
+            }
+            let body = format!("{repo_name} · {} · {}", r.name, r.title);
+            let post = self.jobs.poster();
+            let (wd, branch) = (workdir.clone(), r.branch.clone());
+            crate::notify::send(title, body, move || post(Msg::CiClicked { workdir: wd, branch }));
+        }
+        if let Some((m, failed)) = status.filter(|(_, failed)| *failed || notify == CiNotify::All) {
+            if failed { self.err(m) } else { self.info(m) }
+        }
+    }
+
     fn auto_fetch_tick(&mut self, ctx: &egui::Context) {
         if !self.settings.auto_fetch {
             return;
@@ -3903,6 +4006,22 @@ impl MarginApp {
                             }
                         }
                     });
+                });
+            },
+        );
+        setting(
+            ui,
+            "CI notifications",
+            "A system notification when a GitHub Actions run you started finishes, in any open repository (checked once a minute; GitHub doesn't count unchanged answers against your rate limit). Click it to see that branch.",
+            |ui| {
+                use margin_core::config::CiNotify;
+                ui.horizontal(|ui| {
+                    for (v, label) in [(CiNotify::Failures, "Failures only"), (CiNotify::All, "Failures and passes"), (CiNotify::Off, "Off")] {
+                        if ui.radio(self.settings.ci_notify == v, label).clicked() && self.settings.ci_notify != v {
+                            self.settings.ci_notify = v;
+                            changed = true;
+                        }
+                    }
                 });
             },
         );

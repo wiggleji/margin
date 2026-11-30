@@ -337,6 +337,43 @@ impl GitHub {
         Ok(v["viewer"]["login"].as_str().unwrap_or("signed in").to_string())
     }
 
+    /// The signed-in user's login.
+    pub fn viewer_login(&self) -> Result<String> {
+        let v = self.graphql("query { viewer { login } }", json!({}))?;
+        v["viewer"]["login"].as_str().map(str::to_string).ok_or_else(|| Error("GitHub: no login in the answer".into()))
+    }
+
+    /// The REST API root, from the GraphQL endpoint (`…/graphql` →
+    /// `api.github.com`, or `/api/v3` on GitHub Enterprise Server).
+    fn rest_base(&self) -> String {
+        let base = self.api.trim_end_matches('/').trim_end_matches("/graphql").to_string();
+        if base.ends_with("/api") { format!("{base}/v3") } else { base }
+    }
+
+    /// The repository's latest GitHub Actions runs (newest first). With the
+    /// `etag` of the last answer, `Ok(None)` means nothing changed: GitHub
+    /// answers 304, which doesn't count against the rate limit, so this can
+    /// be asked every minute.
+    pub fn workflow_runs(&self, etag: Option<&str>) -> Result<Option<(Vec<crate::ci::Run>, Option<String>)>> {
+        let url = format!("{}/repos/{}/{}/actions/runs?per_page=30", self.rest_base(), self.repo.owner, self.repo.name);
+        let mut req = self.agent.get(&url).header("Authorization", &self.auth).header("Accept", "application/vnd.github+json");
+        if let Some(e) = etag {
+            req = req.header("If-None-Match", e);
+        }
+        let mut resp = req.call().map_err(|e| match e {
+            ureq::Error::StatusCode(401) => Error("GitHub: 401 — token invalid or expired (`gh auth login`)".into()),
+            ureq::Error::StatusCode(403) => Error("GitHub: 403 — no access to this repository's Actions, or rate limited".into()),
+            ureq::Error::StatusCode(404) => Error("GitHub: 404 — Actions not found for this repository (or the token can't see it)".into()),
+            other => Error(format!("GitHub: {other}")),
+        })?;
+        if resp.status().as_u16() == 304 {
+            return Ok(None);
+        }
+        let etag = resp.headers().get("etag").and_then(|v| v.to_str().ok()).map(str::to_string);
+        let v: Value = resp.body_mut().read_json().map_err(|e| Error(format!("GitHub: bad response: {e}")))?;
+        Ok(Some((crate::ci::parse_runs(&v), etag)))
+    }
+
     fn graphql(&self, query: &str, vars: Value) -> Result<Value> {
         let mut resp = self
             .agent
