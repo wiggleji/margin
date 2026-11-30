@@ -129,6 +129,9 @@ pub enum Action {
     /// the branch split off from the default branch).
     OpenRebase(Option<String>),
     CloseRebase,
+    /// Fold the staged changes into an earlier commit: pick it (None), or do it.
+    OpenFixup,
+    Fixup(String),
     /// Undo the last git operation (⌘Z), or redo the last undone one (⌘⇧Z).
     UndoGit,
     RedoGit,
@@ -369,6 +372,8 @@ pub enum Dialog {
     Reattach { from: NoteTarget, to_commit: bool, value: String },
     Stash { opts: margin_core::git::StashOptions, mode: StashMode, picked: Vec<String>, focus: bool },
     StashBranch { stash: String, name: String },
+    /// Fix up: the commits to fold the staged changes into (None while loading).
+    Fixup { targets: Option<Result<Vec<margin_core::rebase::FixupTarget>, String>>, staged: usize },
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -1544,6 +1549,21 @@ impl MarginApp {
                 };
                 self.op_undo("Reset", Some(undo), move |r| r.reset(&id, mode).map(|_| String::new()))
             }
+            OpenFixup => {
+                let Some(rv) = &self.rv else { return };
+                let staged = rv.snap.as_ref().map_or(0, |s| s.status.files.iter().filter(|f| f.is_staged()).count());
+                if staged == 0 {
+                    return self.info("Stage the changes to fold in first");
+                }
+                let repo = rv.repo.clone();
+                self.dialog = Some(Dialog::Fixup { targets: None, staged });
+                self.jobs.spawn(move || Msg::FixupTargets { workdir: repo.workdir.clone(), result: margin_core::rebase::fixup_targets(&repo, 30).map_err(|e| e.0) });
+            }
+            Fixup(id) => {
+                // undone like a commit: the branch goes back and the folded
+                // changes are staged again
+                self.op_undo("Fix up", Some(UndoMode::Soft), move |r| r.fixup(&id).map(|_| format!("folded the staged changes into {}", &id[..8.min(id.len())])));
+            }
             UndoGit | RedoGit => {
                 let redo = matches!(a, RedoGit);
                 let Some(rv) = &mut self.rv else { return };
@@ -2441,6 +2461,11 @@ impl MarginApp {
                     Err(e) => rv.commit_diff.set_error(e),
                 }
             }
+            Msg::FixupTargets { result, .. } => {
+                if let Some(Dialog::Fixup { targets, .. }) = &mut self.dialog {
+                    *targets = Some(result);
+                }
+            }
             Msg::UndoDone { redo, point, result, message, .. } => {
                 self.busy = None;
                 let Some(rv) = &mut self.rv else { return };
@@ -2833,6 +2858,67 @@ impl MarginApp {
                             close = true;
                         }
                     });
+                }
+                Dialog::Fixup { targets, staged } => {
+                    ui.heading("Fix up a commit");
+                    let files = if *staged == 1 { "the staged file".to_string() } else { format!("the {staged} staged files") };
+                    ui.label(egui::RichText::new(format!("Fold {files} into an earlier commit of this branch. It keeps its message; the commits after it are replayed on top.")).small().color(theme::TEXT_DIM()));
+                    ui.add_space(6.0);
+                    match targets {
+                        None => {
+                            ui.horizontal(|ui| {
+                                ui.spinner();
+                                ui.weak("Reading the branch…");
+                            });
+                        }
+                        Some(Err(e)) => {
+                            ui.colored_label(theme::ERROR(), e.as_str());
+                        }
+                        Some(Ok(list)) if list.is_empty() => {
+                            ui.weak("No commits to fold into (the branch starts with a merge).");
+                        }
+                        Some(Ok(list)) => {
+                            let now = margin_core::time_now();
+                            egui::ScrollArea::vertical().max_height(320.0).auto_shrink([false, true]).show(ui, |ui| {
+                                for t in list.iter() {
+                                    let c = &t.item;
+                                    let id = egui::Id::unique(("fixup", c.id.as_str()));
+                                    let (resp, _) = crate::review::entry_block(ui, id, false, None, |ui| {
+                                        ui.horizontal(|ui| {
+                                            ui.add(egui::Label::new(&c.subject).truncate());
+                                        });
+                                        ui.horizontal(|ui| {
+                                            ui.label(egui::RichText::new(format!("{} · {} · {}", &c.id[..8], c.author, crate::commit_list::rel_time(now, c.time))).small().color(theme::TEXT_DIM()));
+                                            if t.touches {
+                                                ui.label(egui::RichText::new("changed these files").small().color(theme::ADDED()))
+                                                    .on_hover_text("This commit changed a file you staged: likely the one to fix");
+                                            }
+                                            if c.pushed {
+                                                ui.label(egui::RichText::new("pushed").small().color(theme::ACCENT()));
+                                            }
+                                        });
+                                    });
+                                    let resp = if c.pushed { resp.on_hover_text("Already on a remote branch: folding into it rewrites it and the commits after it, so you'll need to force-push") } else { resp };
+                                    if resp.clicked() {
+                                        let short = c.id[..8].to_string();
+                                        run = Some(if c.pushed {
+                                            Action::Confirm {
+                                                msg: format!("{short} “{}” is already pushed. Folding into it rewrites it and the commits after it; you'll need to force-push (with lease). Continue?", c.subject),
+                                                action: Box::new(Action::Fixup(c.id.clone())),
+                                            }
+                                        } else {
+                                            Action::Fixup(c.id.clone())
+                                        });
+                                        close = true;
+                                    }
+                                }
+                            });
+                        }
+                    }
+                    ui.add_space(6.0);
+                    if ui.button("Cancel").clicked() {
+                        close = true;
+                    }
                 }
                 Dialog::StashBranch { stash, name } => {
                     ui.heading("New branch from stash");

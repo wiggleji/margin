@@ -120,6 +120,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<Action>) {
     let total = 1 + n_commits + has_more as usize;
 
     let head = snap.status.head_oid.clone();
+    let staged = snap.status.files.iter().any(|f| f.is_staged());
     // Branches hidden with the eye (and tags, when hidden) get no badge on
     // commits either; the row's tooltip still lists every ref.
     let hidden_refs: std::collections::HashSet<&str> = {
@@ -407,7 +408,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<Action>) {
                 actions.push(Action::Select(Sel::Commit(c.id.clone())));
             }
             resp.on_hover_text_at_pointer(format!("{}\n{} <{}>{hover_extra}", c.short_id(), c.author, c.email))
-                .context_menu(|ui| commit_menu(ui, c, actions));
+                .context_menu(|ui| commit_menu(ui, c, staged, actions));
         }
     });
     rv.list_view = (out.state.clamped_offset().y, out.inner_rect.height());
@@ -562,7 +563,7 @@ pub fn rel_time(now: i64, t: i64) -> String {
     }
 }
 
-fn commit_menu(ui: &mut Ui, c: &Commit, actions: &mut Vec<Action>) {
+fn commit_menu(ui: &mut Ui, c: &Commit, staged: bool, actions: &mut Vec<Action>) {
     let id = c.id.clone();
     let short = c.short_id().to_string();
     let mut item = |ui: &mut Ui, label: &str, a: Action| {
@@ -582,6 +583,14 @@ fn commit_menu(ui: &mut Ui, c: &Commit, actions: &mut Vec<Action>) {
     );
     item(ui, "Cherry-pick", Action::Confirm { msg: format!("Cherry-pick {short} onto the current branch?"), action: Box::new(Action::CherryPick(id.clone())) });
     item(ui, "Revert", Action::Confirm { msg: format!("Create a commit reverting {short}?"), action: Box::new(Action::Revert(id.clone())) });
+    // fold the staged changes into this commit (the branch is replayed after it)
+    if staged && c.parents.len() <= 1 {
+        let short = c.short_id().to_string();
+        if ui.button("Fix up with the staged changes").on_hover_text("Fold the staged changes into this commit; it keeps its message and the commits after it are replayed").clicked() {
+            actions.push(Action::Confirm { msg: format!("Fold the staged changes into {short} “{}”? The commits after it are rewritten (if it's pushed, you'll need to force-push).", c.subject), action: Box::new(Action::Fixup(c.id.clone())) });
+            ui.close();
+        }
+    }
     if let Some(parent) = c.parents.first() {
         if ui.button("Interactive rebase from here…").on_hover_text("Reorder, reword, squash or drop this commit and the ones after it on the current branch").clicked() {
             actions.push(Action::OpenRebase(Some(parent.clone())));

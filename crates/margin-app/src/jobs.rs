@@ -44,6 +44,8 @@ pub enum Msg {
     /// A git operation finished. `refresh`: reload repo state afterwards.
     /// A git operation finished; `undo` is what it changed, when it can be undone.
     OpDone { workdir: PathBuf, label: String, result: Result<String, String>, refresh: bool, undo: Option<Box<margin_core::undo::UndoPoint>> },
+    /// The commits the staged changes can be folded into (Fix up…).
+    FixupTargets { workdir: PathBuf, result: Result<Vec<margin_core::rebase::FixupTarget>, String> },
     /// An undo (or a redo, `redo`) of `point` finished.
     /// (`message`: an undone commit's message, to edit and commit again)
     UndoDone { workdir: PathBuf, redo: bool, point: Box<margin_core::undo::UndoPoint>, result: Result<String, String>, message: Option<String> },
@@ -105,6 +107,7 @@ impl Msg {
             | Msg::CommitLoaded { workdir, .. }
             | Msg::OpDone { workdir, .. }
             | Msg::UndoDone { workdir, .. }
+            | Msg::FixupTargets { workdir, .. }
             | Msg::AutoFetched { workdir, .. }
             | Msg::CodeSearch { workdir, .. }
             | Msg::Mentions { workdir, .. }
