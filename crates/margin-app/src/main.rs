@@ -17,6 +17,7 @@ mod jobs;
 mod markdown_view;
 mod mention;
 mod menu_bar;
+mod notify;
 mod note_format;
 mod notes_panel;
 mod palette;

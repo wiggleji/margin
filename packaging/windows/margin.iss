@@ -47,8 +47,15 @@ Source: "..\..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"
 Source: "..\..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"
 
 [Icons]
-Name: "{autoprograms}\Margin"; Filename: "{app}\margin.exe"
+; (the AppUserModelID gives Margin's notifications its own name and icon)
+Name: "{autoprograms}\Margin"; Filename: "{app}\margin.exe"; AppUserModelID: "io.github.wiggleji.margin"
 Name: "{autodesktop}\Margin"; Filename: "{app}\margin.exe"; Tasks: desktopicon
+
+[Registry]
+; Notifications (CI results) come from "Margin" with its icon. Margin checks
+; this key; without it (the zip) they come from PowerShell.
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\io.github.wiggleji.margin"; ValueType: string; ValueName: "DisplayName"; ValueData: "Margin"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\io.github.wiggleji.margin"; ValueType: string; ValueName: "IconUri"; ValueData: "{app}\margin.exe"
 
 [Run]
 Filename: "{app}\margin.exe"; Description: "{cm:LaunchProgram,Margin}"; Flags: nowait postinstall skipifsilent

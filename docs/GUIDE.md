@@ -196,6 +196,16 @@ When a merge, pull, rebase, cherry-pick, revert or stash pop stops on conflicts,
 - **A file one side deleted:** **Keep the file** or **Delete it**, with a preview of the version that's left. Binary files: use one side's version.
 - **Finish** from the header: **Commit merge** (or **Continue** for a rebase, cherry-pick or revert, **Skip commit** in a rebase) once every file is resolved, or **Abort** to go back to how things were before.
 
+## CI notifications
+
+When a GitHub Actions run **you** started (a push, a re-run, a PR from your branch) finishes, Margin shows a system notification: **✗ CI failed on feat/login** with the repository and workflow. Click it to bring Margin forward on that repository and branch. The status line says it too.
+
+- **Settings → Fetch & CI → CI notifications:** **Failures only** (the default), **Failures and passes**, or **Off**.
+- Every open repository tab is watched, not just the one on screen, while Margin is running. It needs GitHub connected (the same token as pull requests; it must be able to read the repository's Actions).
+- Margin looks once a minute. It asks GitHub "anything new since last time?", and an unchanged answer doesn't count against your rate limit. Opening a repository doesn't replay old results: only runs that finish after that are reported. Cancelled and skipped runs aren't.
+- Only GitHub Actions: checks from other CI services (CircleCI, Jenkins…) still show on the pull request, not as notifications.
+- macOS shows them from Margin (allow notifications for it in System Settings → Notifications the first time). On Windows, the installer registers Margin for notifications; the zip version shows them from Windows PowerShell. On Linux they go through the desktop's `notify-send` (part of libnotify, installed on most desktops).
+
 ## Updates
 
 Margin updates itself from GitHub Releases on macOS (from 0.2 on), Windows and Linux (from 0.4 on). **Settings → Updates**, **Margin → Check for Updates…** (macOS), or ⌘P / Ctrl+P → *Check for updates…*:
