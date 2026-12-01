@@ -2,9 +2,10 @@
 //! Autosaves when valid; detects edits made concurrently by MCP agents.
 //!
 //! Layout: a grip on top (drag to resize, double-click to collapse), the tab
-//! row, then the note. The height is whatever the user dragged it to (it
-//! never changes by itself); a collapsed panel shows only the tab row. An
-//! empty note shows a one-line "Write note". The trash button deletes a note
+//! row, then the note. The height is whatever the user dragged it to, in
+//! every tab and state (it never changes by itself, so the layout doesn't
+//! move while browsing); a collapsed panel shows only the tab row. An empty
+//! note shows an empty state with "Write note" in that space. The trash button deletes a note
 //! after a confirmation (it goes to the notes trash folder). Notes open in Preview;
 //! Edit and Split (editor + live preview) have a formatting toolbar.
 
@@ -348,27 +349,20 @@ pub fn show(
             actions.push(Action::FetchTask(k.clone()));
         }
         target_line(ui, rv, commit_id.as_deref());
-        if compact && rv.editor.target.is_some() {
-            ui.add_space(6.0);
-            if crate::widgets::primary_button(ui, "Write note").clicked() {
-                rv.editor.preview = false;
-                rv.editor.focus_next = true;
-            }
-        }
     });
     // The branch's ticket on its own line, under what the note is on.
     if let (NoteTab::Branch, Some(b)) = (rv.editor.tab, &branch) {
         ui.horizontal_wrapped(|ui| task_link(ui, b, task.as_deref(), task_info, task_url, actions));
     }
-    // An empty note shrinks the panel to this one line (it grows back,
-    // animated, on "Write note" or when switching to a note with text).
-    if compact {
-        rv.editor.fit_h = Some(ui.cursor().top() - top + 4.0);
-    }
     if rv.editor.fit_h != fit_before {
         ui.ctx().request_repaint();
     }
+    // An empty note keeps the panel's height (the layout doesn't jump while
+    // browsing): an empty state with "Write note" in the middle of it.
     if compact {
+        if rv.editor.target.is_some() {
+            empty_state(ui, rv);
+        }
         return;
     }
 
@@ -541,6 +535,31 @@ pub fn show(
 }
 
 /// The note would be an empty editor: show one line instead (and shrink the panel).
+/// No note here yet: what a note on it is for, and "Write note", centred in
+/// the panel's space.
+fn empty_state(ui: &mut Ui, rv: &mut RepoView) {
+    let what = match &rv.editor.target {
+        Some(NoteTarget::Commit(_)) => "this commit",
+        Some(NoteTarget::Branch(_)) => "this branch",
+        Some(NoteTarget::Task(_)) => "this task",
+        _ => "this",
+    };
+    let avail = ui.available_height();
+    // (text, two lines and a button: about this tall)
+    let need = ui.spacing().interact_size.y * 3.0 + 36.0;
+    ui.add_space(((avail - need) / 2.0).max(6.0));
+    ui.vertical_centered(|ui| {
+        ui.label(RichText::new(format!("No note on {what} yet")).strong());
+        ui.add_space(2.0);
+        ui.label(RichText::new("Plans, decisions, review notes, links: plain Markdown that stays with it. Agents can write here too (MCP).").small().color(theme::TEXT_DIM()));
+        ui.add_space(8.0);
+        if crate::widgets::primary_button(ui, "Write note").clicked() {
+            rv.editor.preview = false;
+            rv.editor.focus_next = true;
+        }
+    });
+}
+
 fn is_compact(rv: &RepoView) -> bool {
     let ed = &rv.editor;
     if ed.tab == NoteTab::Pinned || ed.tab == NoteTab::Pr || ed.dirty || ed.external || ed.error.is_some() {
