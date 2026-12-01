@@ -16,7 +16,7 @@ Everything Margin does, in detail. For a quick start see the [README](../README.
 
 **Command palette (⌘P)**: every action, fuzzy-searchable and grouped with icons. The groups are *In progress* (continue/abort), Repository, Remote, Commit, Branch, Tag, Stash, Worktree, Git Flow, Submodule, GitHub, Notes, and Go to. Commands that need input ask for it inside the palette: pick a branch, type a name, or confirm. ↑/↓ move, ↵ runs, and Esc steps back (shown at the bottom of the palette). The letters you typed are highlighted in each title (the whole word when it's there), keyboard shortcuts show as key caps (Ctrl R, ⌘ ⇧ ↩) apart from plain descriptions, and commands that delete or throw work away (Delete…, Force delete…, Drop stash…, Remove…) are red. With an empty search, the **5 most recently run commands** are listed first under *Recent* (remembered across restarts).
 
-**Menu bar (macOS):** Margin, File (Open Folder… ⌘O, Open Recent, Save Note ⌘S, Close Tab ⌘W), Edit (undo, copy/paste, Find Commits… ⌘F), Repository (fetch, pull, push, commit, stash, branch, merge, rebase, tag, worktree, Git Flow, Refresh ⌘R), Navigate (Command Palette ⌘P, Back ⌘[, Forward ⌘], Go to…), Window (tabs ⌃Tab / ⌃⇧Tab), and Help.
+**Menu bar (macOS):** Margin, File (Open Folder… ⌘O, Open Recent, Save Note ⌘S, Close Tab ⌘W), Edit (undo, copy/paste, Find Commits… ⌘F), Repository (fetch, pull, push, commit, stash, branch, merge, rebase, tag, worktree, Git Flow, Refresh ⌘R), Navigate (Command Palette ⌘P, Back ⌘[, Forward ⌘], Go to…), View (All Repositories ⌘0, Focus on Diff, panels, sidebar sections), Window (tabs ⌃Tab / ⌃⇧Tab), and Help.
 
 | Group | Commands |
 |---|---|
@@ -139,7 +139,7 @@ Put changes aside to get back to later.
 
 ## All repositories
 
-Every open tab in one table: **⌘0 / Ctrl+0**, the grid button left of the tabs, or **⌘P → All repositories**. It takes the place of the history; click a row to go to that repository, or Esc to go back.
+Every open tab in one table: **⌘0 / Ctrl+0**, the grid button left of the tabs, **⌘P → All repositories**, or View → All Repositories on macOS (checked while it's open). It takes the place of the history. To go back: **⌘0** again, Esc, **⌘P → Back to <repository>**, or click a row (that repository) or a tab; ⌘1…⌘9 jump straight to a tab.
 
 - **Each row:** the repository and its folder; the branch with **↑ahead / ↓behind** its upstream (or *no upstream*); how many **local branches** and **worktrees** it has (the main folder counts as one; more are in bold); the working tree (conflicts, staged, changed, or *clean*); the branch's **pull request** (number, checks dot, review state); its latest **CI** run (✓ passed, ✗ failed, ● running); and when it was last **fetched**. Every tab's status is read again when the overview opens.
 - **Needs attention** (a red edge on the row, and a red dot on its tab and on the grid button): CI failed, a merge conflict, or behind its upstream while you have local changes (pull before you push). Those rows come first.

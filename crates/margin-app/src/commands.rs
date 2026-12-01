@@ -121,6 +121,14 @@ fn repository(app: &MarginApp, v: &mut Vec<Command>) {
         v.push(c(Group::Repository, "Next tab", key, "directory switch", vec![], act(|_| vec![Action::NextTab])));
         v.push(c(Group::Repository, "Previous tab", back_key, "directory switch", vec![], act(|_| vec![Action::PrevTab])));
     }
+    // All repositories, and back to the tab (the same ⌘0)
+    let key = if cfg!(target_os = "macos") { "⌘0" } else { "Ctrl+0" };
+    let back = app.rv.as_ref().map(|rv| format!("Back to {}", rv.repo.name()));
+    let t = match (app.overview, back) {
+        (true, Some(b)) => b,
+        _ => "All repositories".to_string(),
+    };
+    v.push(c(Group::Navigate, &t, key, "overview glance dashboard tabs status all repos every repository", vec![], act(|_| vec![Action::ToggleOverview])));
     let key = if cfg!(target_os = "macos") { "⌘⇧↩" } else { "Ctrl+Shift+Enter" };
     let t = if app.focus_diff { "Show the branches and history again" } else { "Focus on the diff" };
     v.push(c(Group::Navigate, t, key, "full width review zen hide sidebar history layout", vec![], act(|_| vec![Action::ToggleFocusDiff])));
@@ -161,8 +169,6 @@ fn repository(app: &MarginApp, v: &mut Vec<Command>) {
     v.push(c(Group::Repository, "Open in Terminal", "", "shell console", vec![], act(move |_| vec![Action::OpenPath { path: p.clone(), terminal: true }])));
     let p = path.display().to_string();
     v.push(c(Group::Repository, "Copy repository path", "", "clipboard", vec![], act(move |_| vec![Action::Copy(p.clone())])));
-    let key = if cfg!(target_os = "macos") { "⌘0" } else { "Ctrl+0" };
-    v.push(c(Group::Repository, "All repositories", &format!("branch, changes, PR and CI of every open tab · {key}"), "overview dashboard tabs status all repos", vec![], act(|_| vec![Action::ToggleOverview])));
     v.push(c(Group::Repository, "Insights", "who changed what, where and when", "analytics statistics stats contributors activity hotspots folders directories ownership", vec![], act(|_| vec![Action::OpenInsights])));
     if let Some(rv) = &app.rv {
         let files: Vec<Item> = rv.repo.tracked_files().unwrap_or_default().into_iter().map(Item::simple).collect();

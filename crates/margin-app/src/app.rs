@@ -1131,6 +1131,8 @@ impl MarginApp {
             Cmd::Forward => Action::NavForward,
             Cmd::WorkingDirectory => Action::Select(Sel::Working),
             Cmd::FocusDiff => Action::ToggleFocusDiff,
+            Cmd::Overview if self.rv.is_some() => Action::ToggleOverview,
+            Cmd::Overview => return,
             Cmd::NextTab => Action::NextTab,
             Cmd::PrevTab => Action::PrevTab,
             Cmd::Help => Action::OpenUrl(HELP_URL.into()),
@@ -3474,7 +3476,7 @@ impl eframe::App for MarginApp {
         // Native menu bar (macOS): keep it current, then run what was chosen.
         let tabs = self.tabs();
         let recent = self.recent_closed(&tabs);
-        self.menu.update(&recent, self.rv.is_some(), &self.state.hidden_views, self.focus_diff);
+        self.menu.update(&recent, self.rv.is_some(), &self.state.hidden_views, self.focus_diff, self.overview);
         for cmd in self.menu.poll() {
             self.menu_cmd(cmd, &ctx);
         }

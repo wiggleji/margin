@@ -47,6 +47,8 @@ pub enum Cmd {
     Forward,
     WorkingDirectory,
     FocusDiff,
+    /// All repositories (⌘0), and back.
+    Overview,
     // View
     ToggleView(&'static str),
     // Window
@@ -68,7 +70,7 @@ impl MenuBar {
     pub fn new(_ctx: &eframe::egui::Context) -> Self {
         MenuBar
     }
-    pub fn update(&mut self, _recent: &[String], _has_repo: bool, _hidden: &[String], _focus: bool) {}
+    pub fn update(&mut self, _recent: &[String], _has_repo: bool, _hidden: &[String], _focus: bool, _overview: bool) {}
     pub fn poll(&mut self) -> Vec<Cmd> {
         vec![]
     }
@@ -94,7 +96,7 @@ mod mac {
         shown: Option<(Vec<String>, bool)>,
         /// View's check items: (view id, or "focus"), kept in step with the app.
         checks: Vec<(String, CheckMenuItem)>,
-        view_shown: Option<(Vec<String>, bool)>,
+        view_shown: Option<(Vec<String>, bool, bool)>,
     }
 
     struct Builder {
@@ -219,7 +221,6 @@ mod mac {
                     &b.repo("Add Worktree…", None, Cmd::Palette("Worktree/Add worktree for branch…")),
                     &b.repo("Git Flow…", None, Cmd::Palette("git flow")),
                     &sep(),
-                    &b.repo("All Repositories", None, Cmd::Palette("Repository/All repositories")),
                     &b.repo("Insights", None, Cmd::Palette("Repository/Insights")),
                     &b.repo("File History…", None, Cmd::Palette("Repository/File history…")),
                     &b.repo("Blame File…", None, Cmd::Palette("Repository/Blame file…")),
@@ -253,11 +254,14 @@ mod mac {
                 let view: &'static str = Box::leak(crate::view::section_id(id).into_boxed_str());
                 let _ = sections.append(&b.check(label, None, view, Cmd::ToggleView(view)));
             }
+            // (checked while open: the same ⌘0 goes back to the tab)
+            let overview = b.check("All Repositories", Some("cmd+Digit0"), "overview", Cmd::Overview);
             let mut view_items: Vec<CheckMenuItem> = vec![b.check("Focus on Diff", Some("shift+cmd+Enter"), "focus", Cmd::FocusDiff)];
             for p in &crate::view::PANES {
                 view_items.push(b.check(p.label, Some(&format!("alt+cmd+Digit{}", p.digit)), p.id, Cmd::ToggleView(p.id)));
             }
             let view = Submenu::new("View", true);
+            let _ = view.append(&overview);
             let _ = view.append(&view_items[0]);
             let _ = view.append(&sep());
             for it in &view_items[1..] {
@@ -319,12 +323,16 @@ mod mac {
         }
 
         /// Keep "Open Recent" and the enabled state in sync (cheap when unchanged).
-        pub fn update(&mut self, recent: &[String], has_repo: bool, hidden: &[String], focus: bool) {
+        pub fn update(&mut self, recent: &[String], has_repo: bool, hidden: &[String], focus: bool, overview: bool) {
             // View's check marks (a click flips its own mark: set them from the app's state)
-            let view_now = (hidden.to_vec(), focus);
+            let view_now = (hidden.to_vec(), focus, overview);
             if self.view_shown.as_ref() != Some(&view_now) {
                 for (id, it) in &self.checks {
-                    it.set_checked(if id == "focus" { focus } else { !hidden.contains(id) });
+                    it.set_checked(match id.as_str() {
+                        "focus" => focus,
+                        "overview" => overview,
+                        _ => !hidden.contains(id),
+                    });
                 }
                 self.view_shown = Some(view_now);
             }
