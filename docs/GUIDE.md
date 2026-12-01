@@ -102,7 +102,7 @@ Everything Margin does, in detail. For a quick start see the [README](../README.
 - The task card shows status, assignee, priority, and description. "My tasks" can create a branch from a ticket. The commit box offers an "Insert PROJ-42" button.
 - **Commit box:** a summary line (↵ moves to the description; a counter turns amber past 50 characters and red past 72) and an optional description. ⌘↵ commits from either. The button says what it will do (**Commit 2 files**, **Amend last commit**), and when it's off, the reason is shown next to it (nothing staged, or no summary yet). Commit details show the full message, selectable and scrollable when long.
 
-**MCP (for agents)**: 18 tools. `get_context`, `git_status`, `git_log`, `git_show`, and `list_branches` read git. `read_note`, `write_note`, `append_note`, `list_notes`, `search_notes`, and `link_task` work on notes. `get_task`, `search_tasks`, and `my_tasks` read Jira. `get_pr` gives agents the PR's readiness, failing checks, and review comments, so they can address feedback. `list_detached_notes`, `move_note`, and `undo_reattach` let agents tidy notes after a rebase. Git access is **read-only** for agents.
+**MCP (for agents)**: 20 tools. `get_context`, `git_status`, `git_log`, `git_show`, and `list_branches` read git. `read_note`, `write_note`, `append_note`, `list_notes`, `search_notes`, and `link_task` work on notes. `get_task`, `search_tasks`, and `my_tasks` read Jira. `get_pr` gives agents the PR's readiness, failing checks, and review comments, so they can address feedback. `list_detached_notes`, `move_note`, and `undo_reattach` let agents tidy notes after a rebase. `list_branch_cleanup` gives agents a ready-to-show Markdown report of the branches that can be deleted (see [Branch cleanup](#branch-cleanup)), and `delete_branches` deletes them, only with that report's plan id, once you've confirmed. Otherwise git access is **read-only** for agents.
 
 ## View
 
@@ -178,6 +178,21 @@ Git operations done in Margin can be undone: **⌘Z / Ctrl+Z** (when you're not 
 - **Not undone:** push and fetch (they change the remote side), and operations that only change files: staging, discard, stash push / apply / pop, worktrees.
 
 Undo only runs while the repository is exactly as the operation left it. If anything changed since (a new commit, a checkout in a terminal), it says so and changes nothing, so it can't throw work away. Nothing an undo steps back from is lost either: the commits stay in git's reflog, and Redo brings them back.
+
+## Branch cleanup
+
+Every merged pull request leaves a local branch behind. **Clean up…** on the sidebar's BRANCHES heading (or **⌘P → Clean up branches…**) lists the ones you can let go, in place of the history, compared with a base you pick (develop, else main or master):
+
+- **Merged**: every commit is already in the base, so nothing is lost. Ticked.
+- **Gone on remote**: its branch on the remote was deleted, usually after a squash- or rebase-merged PR (which git doesn't count as merged). Margin checks each change against the base by patch: "all 3 changes in develop" is ticked; "1 of 4 changes not in develop" isn't.
+- **Old, not merged**: no commits for 90 days. Never ticked; commits that are on no remote are marked in red.
+- Never offered: the current branch, main / master / develop / release branches, and branches checked out in another worktree.
+
+**Click a branch** to see on the right what's on it: a one-line verdict (nothing would be lost, or what would), its commits not in the base (✓ when that change already reached the base, ● when it's only here; for a merged branch, the commits it brought in), the files it changes, and a commit's diff.
+
+**Delete** first shows what will happen: how many branches lose nothing, how many have work that exists nowhere else, and how many go on the remote too (with **Also delete their branches on the remote**); then each branch with its reason, and the remote ones in a red box. **Undo** (⌘Z) brings the local branches back with their upstream; deleting on the remote can't be undone from Margin. Notes on deleted branches move to Detached notes.
+
+**From an agent (MCP):** ask your agent to clean up branches. `list_branch_cleanup` returns a Markdown report (a table per group, ✅ nothing lost / ⚠️ changes not in the base / 🔴 commits on no remote, each with its reasons) for the agent to show you, and a plan id. `delete_branches` deletes only with that plan id: if any branch changed since, nothing is deleted, and branches that aren't candidates are refused. It deletes on the remote only when asked to.
 
 ## File history and blame
 

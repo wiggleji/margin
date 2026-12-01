@@ -18,6 +18,11 @@ pub struct Cleanup {
     pub filter: String,
     /// Also delete their branches on the remote.
     pub remote: bool,
+    /// The branch shown on the right: its preview, and the commit whose diff is shown.
+    pub focus: Option<String>,
+    pub preview: Option<Result<margin_core::cleanup::Preview, String>>,
+    pub commit: Option<String>,
+    pub diff: crate::diff_view::DiffView,
 }
 
 /// How old a branch must be to count as old (no commits for this long).
@@ -25,7 +30,7 @@ pub const STALE_DAYS: i64 = 90;
 
 impl Cleanup {
     pub fn new(base: String, generation: u64) -> Cleanup {
-        Cleanup { base, generation, list: None, selected: HashSet::new(), filter: String::new(), remote: false }
+        Cleanup { base, generation, list: None, selected: HashSet::new(), filter: String::new(), remote: false, focus: None, preview: None, commit: None, diff: Default::default() }
     }
 
     /// New candidates: the safe ones ticked, the rest not.
@@ -61,7 +66,7 @@ fn tone(reason: &str) -> Color32 {
     }
 }
 
-pub fn show(ui: &mut Ui, rv: &mut RepoView, bases: &[String], actions: &mut Vec<Action>) {
+pub fn show(ui: &mut Ui, rv: &mut RepoView, bases: &[String], prefs: &mut crate::diff_view::DiffPrefs, actions: &mut Vec<Action>) {
     let has_note = |rv: &RepoView, b: &str| rv.has_note(&NoteTarget::Branch(b.to_string()));
     let notes: HashSet<String> = match rv.cleanup.as_ref().and_then(|c| c.list.as_ref()) {
         Some(Ok(l)) => l.iter().filter(|c| has_note(rv, &c.name)).map(|c| c.name.clone()).collect(),
@@ -140,6 +145,14 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, bases: &[String], actions: &mut Vec<
         ui.add_space(6.0);
     });
 
+    // ---- right: what's on the focused branch
+    if !list.is_empty() {
+        let max = (ui.available_width() * 0.62).max(320.0);
+        egui::Panel::right("cleanup_preview").resizable(true).default_size(ui.available_width() * 0.48).min_size(300.0).max_size(max).show(ui, |ui| {
+            preview_pane(ui, cl, &list, prefs, actions);
+        });
+    }
+
     egui::CentralPanel::default().show(ui, |ui| {
         if list.is_empty() {
             ui.add_space(20.0);
@@ -181,6 +194,10 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, bases: &[String], actions: &mut Vec<
                 });
                 for c in rows {
                     let mut on = cl.selected.contains(&c.name);
+                    let focused = cl.focus.as_deref() == Some(c.name.as_str());
+                    let top = ui.cursor().top();
+                    // (the row's background: focused, and below it the click target)
+                    let bg_idx = ui.painter().add(egui::Shape::Noop);
                     ui.horizontal(|ui| {
                         ui.add_space(8.0);
                         if ui.checkbox(&mut on, "").changed() {
@@ -203,6 +220,15 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, bases: &[String], actions: &mut Vec<
                             ui.label(RichText::new(format!("{} · {} · {}", c.subject, c.author, ago(c.time))).small().color(theme::TEXT_DIM()));
                         });
                     });
+                    // click the row (not the checkbox): show it on the right
+                    let rect = egui::Rect::from_min_max(egui::pos2(ui.min_rect().left(), top), egui::pos2(ui.max_rect().right(), ui.cursor().top()));
+                    let resp = ui.interact(rect.with_min_x(rect.left() + 32.0), egui::Id::unique(("cleanup-row", c.name.as_str())), egui::Sense::click());
+                    if focused || resp.hovered() {
+                        ui.painter().set(bg_idx, egui::Shape::rect_filled(rect, 4.0, if focused { theme::SELECTED() } else { theme::HOVER() }));
+                    }
+                    if resp.clicked() && !focused {
+                        actions.push(Action::CleanupFocus(c.name.clone()));
+                    }
                     ui.add_space(2.0);
                 }
             }
@@ -212,7 +238,90 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, bases: &[String], actions: &mut Vec<
     });
 }
 
+/// The focused branch: a verdict, its commits (✓ = that change is in the
+/// base, ● = only here), the files it changes, and a commit's diff.
+fn preview_pane(ui: &mut Ui, cl: &mut Cleanup, list: &[Candidate], prefs: &mut crate::diff_view::DiffPrefs, actions: &mut Vec<Action>) {
+    let Some(c) = cl.focus.as_ref().and_then(|f| list.iter().find(|c| &c.name == f)) else {
+        ui.add_space(12.0);
+        ui.weak("Click a branch to see what's on it.");
+        return;
+    };
+    ui.add_space(8.0);
+    ui.label(RichText::new(&c.name).monospace().strong());
+    ui.label(RichText::new(format!("{} · {}", c.author, ago(c.time))).small().color(theme::TEXT_DIM()));
+    ui.add_space(4.0);
+    let (mark, head, color) = if c.safe { ("✓", "Nothing would be lost", theme::ADDED()) } else { ("●", "Deleting would drop work", theme::ERROR()) };
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new(format!("{mark} {head}:")).color(color).strong());
+        ui.label(c.why(&cl.base));
+    });
+    ui.separator();
+    let p = match &cl.preview {
+        None => {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.weak("Reading the branch…");
+            });
+            return;
+        }
+        Some(Err(e)) => {
+            ui.colored_label(theme::ERROR(), e);
+            return;
+        }
+        Some(Ok(p)) => p.clone(),
+    };
+    // commits and files on top (a fixed share), the diff below
+    let top_h = (ui.available_height() * 0.42).max(120.0);
+    egui::ScrollArea::vertical().id_salt("cleanup_pv_top").max_height(top_h).auto_shrink([false, true]).show(ui, |ui| {
+        let title = if p.merged { format!("Commits it brought into {} · {}", cl.base, p.commits.len()) } else { format!("Commits not in {} · {}", cl.base, p.commits.len()) };
+        ui.label(RichText::new(title).small().color(theme::TEXT_DIM()));
+        for (id, subject, in_base, a, r) in &p.commits {
+            let on = cl.commit.as_deref() == Some(id.as_str());
+            let resp = ui
+                .horizontal(|ui| {
+                    let (m, col, tip) = if *in_base { ("✓", theme::ADDED(), "this change is in the base (e.g. squash-merged)") } else { ("●", theme::ERROR(), "only on this branch") };
+                    ui.label(RichText::new(m).color(col)).on_hover_text(tip);
+                    ui.label(RichText::new(&id[..8.min(id.len())]).monospace().color(theme::TEXT_DIM()));
+                    ui.add(egui::Label::new(RichText::new(subject).color(if on { theme::ACCENT() } else { theme::TEXT() })).truncate());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(RichText::new(format!("−{r}")).small().color(theme::REMOVED()));
+                        ui.label(RichText::new(format!("+{a}")).small().color(theme::ADDED()));
+                    });
+                })
+                .response
+                .interact(egui::Sense::click());
+            if resp.clicked() && !on {
+                actions.push(Action::CleanupCommit(id.clone()));
+            }
+        }
+        if !p.files.is_empty() {
+            ui.add_space(6.0);
+            ui.label(RichText::new(format!("Files changed · {}", p.files.len())).small().color(theme::TEXT_DIM()));
+            for (path, a, r) in &p.files {
+                ui.horizontal(|ui| {
+                    ui.add(egui::Label::new(RichText::new(path).monospace().small()).truncate());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(RichText::new(format!("−{r}")).small().color(theme::REMOVED()));
+                        ui.label(RichText::new(format!("+{a}")).small().color(theme::ADDED()));
+                    });
+                });
+            }
+        }
+    });
+    ui.separator();
+    if cl.commit.is_some() {
+        for e in cl.diff.show(ui, crate::diff_view::DiffMode::Commit, "cleanup_diff", prefs, None) {
+            if let crate::diff_view::DiffEvent::OpenUrl(u) = e {
+                actions.push(Action::OpenUrl(u));
+            }
+        }
+    } else {
+        ui.weak("Click a commit to see its changes.");
+    }
+}
+
 /// A small outlined label.
 pub fn pill(ui: &mut Ui, text: &str, color: Color32) -> egui::Response {
-    egui::Frame::new().stroke(egui::Stroke::new(1.0, color)).corner_radius(3).inner_margin(egui::Margin::symmetric(5, 0)).show(ui, |ui| ui.label(RichText::new(text).small().color(color))).response
+    // (one line: the whole label moves to the next row instead of wrapping inside)
+    egui::Frame::new().stroke(egui::Stroke::new(1.0, color)).corner_radius(3).inner_margin(egui::Margin::symmetric(5, 0)).show(ui, |ui| ui.add(egui::Label::new(RichText::new(text).small().color(color)).extend())).response
 }
