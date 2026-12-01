@@ -180,7 +180,8 @@ impl Server {
                 let args = params.get("arguments").unwrap_or(&empty);
                 let result = match self.call(name, args) {
                     Ok(v) => json!({
-                        "content": [{"type": "text", "text": as_text(&v)}],
+                        // (a tool's own Markdown report, when it has one, is what's shown)
+                        "content": [{"type": "text", "text": v["markdown"].as_str().map_or_else(|| as_text(&v), str::to_string)}],
                         "structuredContent": if v.is_object() { v.clone() } else { json!({"result": v}) },
                         "isError": false
                     }),
@@ -195,6 +196,32 @@ impl Server {
     /// Tools that change notes; after them the notes are mirrored to the
     /// sync folder (if notes sync is active for this repo).
     const WRITES: [&'static str; 5] = ["write_note", "append_note", "move_note", "link_task", "undo_reattach"];
+
+    /// The branch cleanup is compared with: `base`, else develop, main or master.
+    fn cleanup_base(&self, base: Option<&str>) -> Result<String> {
+        if let Some(b) = base.filter(|b| !b.is_empty()) {
+            return Ok(b.to_string());
+        }
+        for b in ["develop", "main", "master"] {
+            if self.repo.run(&["rev-parse", "--verify", "--quiet", &format!("refs/heads/{b}")]).is_ok() {
+                return Ok(b.to_string());
+            }
+        }
+        bail!("no develop, main or master branch: pass base")
+    }
+
+    fn cleanup_json(&self, base: &str, list: &[margin_core::cleanup::Candidate]) -> Vec<Value> {
+        list.iter()
+            .map(|c| {
+                json!({
+                    "branch": c.name, "group": c.group.key(), "safe": c.safe, "reasons": c.reasons(base),
+                    "last_commit": {"id": c.tip, "subject": c.subject, "author": c.author, "time": margin_core::format_utc(c.time)},
+                    "remote_branch": c.remote_branch, "commits": c.commits, "changes_not_in_base": c.unmerged, "unpushed": c.unpushed,
+                    "has_note": self.notes.exists(&NoteTarget::Branch(c.name.clone())),
+                })
+            })
+            .collect()
+    }
 
     fn call(&mut self, name: &str, a: &Value) -> Result<Value> {
         let res = self.call_inner(name, a);
@@ -359,6 +386,39 @@ impl Server {
                 let q = s("query").ok_or_else(|| Error("query is required".into()))?;
                 Ok(json!({"tasks": p.search(q, n("limit", 20))?}))
             }
+            "list_branch_cleanup" => {
+                let base = self.cleanup_base(s("base"))?;
+                let days = a["stale_days"].as_i64().unwrap_or(90).max(1);
+                let now = margin_core::time_now();
+                let list = margin_core::cleanup::candidates(&self.repo, &base, days, now)?;
+                let plan = margin_core::cleanup::plan_id(&base, &list);
+                let notes = &self.notes;
+                let md = margin_core::cleanup::report_markdown(&base, &list, &|b| notes.exists(&NoteTarget::Branch(b.to_string())), &plan, now);
+                Ok(json!({"base": base, "stale_days": days, "plan": plan, "candidates": self.cleanup_json(&base, &list), "markdown": md}))
+            }
+            "delete_branches" => {
+                let base = self.cleanup_base(s("base"))?;
+                let days = a["stale_days"].as_i64().unwrap_or(90).max(1);
+                let Some(plan) = s("plan") else { bail!("plan is required: call list_branch_cleanup, show its list to the user, and pass its plan id once they confirm") };
+                let names: Vec<String> = a["branches"].as_array().map(|v| v.iter().filter_map(|b| b.as_str().map(str::to_string)).collect()).unwrap_or_default();
+                if names.is_empty() {
+                    bail!("branches is empty");
+                }
+                let remote = a["delete_remote"].as_bool().unwrap_or(false);
+                let done = self.repo.delete_branches(&base, &names, remote, days, margin_core::time_now(), Some(plan))?;
+                let mut md = format!("**{}**\n", done.summary());
+                for b in &done.local {
+                    md += &format!("\n- 🗑 `{b}`");
+                }
+                for b in &done.remote {
+                    md += &format!("\n- 🗑 `{b}` (on the remote)");
+                }
+                for (b, e) in &done.failed {
+                    md += &format!("\n- ⚠️ `{b}`: {e}");
+                }
+                md += "\n\nLocal branches can be restored from git's reflog (or Margin's Undo, for deletes made in Margin). Notes on them are listed by list_detached_notes.";
+                Ok(json!({"deleted": done.local, "deleted_remote": done.remote, "failed": done.failed.iter().map(|(b, e)| json!({"branch": b, "error": e})).collect::<Vec<_>>(), "markdown": md}))
+            }
             "get_pr" => {
                 let branch = match s("branch") {
                     Some(b) if b != "@" => b.to_string(),
@@ -456,7 +516,8 @@ Commit notes stay bound to one exact SHA (a rebase/amend leaves them on the old 
 list_detached_notes / move_note). Branch renames carry the branch note along. get_pr returns the \
 branch's GitHub PR: merge readiness, CI checks and review comments. Prefer append_note for \
 progress logs; use write_note with if_version (from read_note) for edits so you never overwrite concurrent changes. \
-Notes are Markdown: links are allowed; images and raw HTML are rejected. Git access is read-only.";
+Notes are Markdown: links are allowed; images and raw HTML are rejected. Git access is read-only, except \
+delete_branches, which deletes only branch-cleanup candidates the user confirmed (list_branch_cleanup first, show its report).";
 
 fn tool_defs() -> Value {
     let target = json!({"type": "string", "description": "repo | branch:<name> | branch:@ | commit:<rev> | task:<KEY> | task:@"});
@@ -513,6 +574,15 @@ fn tool_defs() -> Value {
          "inputSchema": {"type": "object", "required": ["query"], "properties": {
             "query": {"type": "string"}, "limit": {"type": "integer"}}},
          "annotations": {"readOnlyHint": true, "openWorldHint": true}},
+        {"name": "list_branch_cleanup", "title": "Branches that can be cleaned up",
+         "description": "Local branches that can be deleted, compared with base (default develop, else main/master): merged (every commit in base), gone (the remote branch was deleted, e.g. after a squash-merged PR; says how many changes are still not in base), and stale (no commits for stale_days, not merged). Never lists the current, protected (main/master/develop/release/…) or worktree branches. Returns a Markdown report to show the user as is, structured candidates, and a plan id for delete_branches.",
+         "inputSchema": {"type": "object", "properties": {"base": {"type": "string"}, "stale_days": {"type": "integer", "default": 90}}}, "annotations": ro},
+        {"name": "delete_branches", "title": "Delete branches (after the user confirmed)",
+         "description": "Delete local branches from list_branch_cleanup. ONLY after showing the user that list (its Markdown report) and getting their explicit confirmation of exactly which branches. Pass the plan id from that list: if any branch changed since, nothing is deleted. Branches that aren't cleanup candidates are refused. delete_remote also deletes their branches on the remote (not undoable): only when the user asked for that.",
+         "inputSchema": {"type": "object", "required": ["branches", "plan"], "properties": {
+             "branches": {"type": "array", "items": {"type": "string"}}, "plan": {"type": "string"},
+             "base": {"type": "string"}, "stale_days": {"type": "integer", "default": 90}, "delete_remote": {"type": "boolean", "default": false}}},
+         "annotations": {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false}},
         {"name": "get_pr", "title": "Pull request status",
          "description": "GitHub PR for a branch (default current): merge readiness, CI checks (failures first), review decision, conversation comments, reviews and unresolved review threads with file:line.",
          "inputSchema": {"type": "object", "properties": {"branch": {"type": "string"}}},

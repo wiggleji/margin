@@ -2,6 +2,7 @@
 
 mod app;
 mod branch_tree;
+mod cleanup;
 mod cli;
 mod commands;
 mod commit_list;

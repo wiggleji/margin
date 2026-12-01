@@ -89,6 +89,8 @@ pub enum Msg {
     FileHistoryLoaded { workdir: PathBuf, generation: u64, result: Result<Vec<margin_core::file_history::FileCommit>, String> },
     FileCommitDiff { workdir: PathBuf, generation: u64, index: usize, result: Result<(Vec<FileDiff>, bool), String> },
     BlameLoaded { workdir: PathBuf, generation: u64, rev: String, result: Result<margin_core::file_history::Blame, String> },
+    /// Branch cleanup candidates against `base`.
+    CleanupLoaded { workdir: PathBuf, generation: u64, base: String, result: Result<Vec<margin_core::cleanup::Candidate>, String> },
     InsightsLoaded { workdir: PathBuf, generation: u64, result: Result<Vec<margin_core::insights::CommitStat>, String> },
     /// GitHub answered an @mention lookup (the answers go into the mention directory).
     Mentions { workdir: PathBuf, result: Result<(), String> },
@@ -122,6 +124,7 @@ impl Msg {
             | Msg::CodeSearch { workdir, .. }
             | Msg::Mentions { workdir, .. }
             | Msg::InsightsLoaded { workdir, .. }
+            | Msg::CleanupLoaded { workdir, .. }
             | Msg::FileHistoryLoaded { workdir, .. }
             | Msg::FileCommitDiff { workdir, .. }
             | Msg::BlameLoaded { workdir, .. }

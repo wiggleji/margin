@@ -73,7 +73,8 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, tasks_enabled: bool, my_tasks: Optio
         let n_local = snap.refs.iter().filter(|r| r.kind == RefKind::Local).count();
         let local: Vec<&RefInfo> = snap.refs.iter().filter(|r| r.kind == RefKind::Local && matches(&r.name)).collect();
         let title = if filtering { format!("BRANCHES ({} of {n_local})", local.len()) } else { format!("BRANCHES ({n_local})") };
-        section_f(ui, &title, "branches", true, filtering, |ui| {
+        let cleanup_tip = "Find branches you can delete: merged, gone on the remote, or old. Shows the list first; nothing is deleted until you confirm.";
+        let (_, cleanup) = section_b(ui, &title, "branches", true, filtering, (n_local > 1).then_some(("Clean up…", cleanup_tip)), |ui| {
             if filtering {
                 // matches as a flat list with full names (no folders to open)
                 if local.is_empty() {
@@ -94,6 +95,9 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, tasks_enabled: bool, my_tasks: Optio
                 set_shown(rv, &refs, show, actions);
             }
         });
+        if cleanup {
+            actions.push(Action::OpenCleanup);
+        }
 
         // ------------------------------------------------------- pull requests
         // Open PRs (review requested from you first); one click opens review mode.
@@ -539,17 +543,34 @@ fn section(ui: &mut Ui, title: &str, id: &str, default_open: bool, body: impl Fn
 
 /// Same; `force` shows the body even when the section is folded (filtering).
 fn section_f(ui: &mut Ui, title: &str, id: &str, default_open: bool, force: bool, body: impl FnOnce(&mut Ui)) -> bool {
+    section_b(ui, title, id, default_open, force, None, body).0
+}
+
+/// A section with a small button at the right end of its heading
+/// (`(label, tooltip)`); returns (open, button clicked).
+fn section_b(ui: &mut Ui, title: &str, id: &str, default_open: bool, force: bool, button: Option<(&str, &str)>, body: impl FnOnce(&mut Ui)) -> (bool, bool) {
     let hidden: Vec<String> = ui.data(|d| d.get_temp(egui::Id::unique("sidebar-hidden"))).unwrap_or_default();
     if hidden.contains(&crate::view::section_id(id)) {
-        return false;
+        return (false, false);
     }
+    let top = ui.cursor().top();
     let open = toggle_row(ui, egui::Id::unique(("section", id)), 0, default_open, |ui| {
         ui.label(RichText::new(title).small().strong());
     });
+    // (placed after the heading, so it's on top and takes its own clicks)
+    let mut clicked = false;
+    if let Some((label, tip)) = button {
+        let font = egui::TextStyle::Small.resolve(ui.style());
+        let w = ui.fonts_mut(|f| f.layout_no_wrap(label.to_string(), font.clone(), egui::Color32::WHITE).size().x) + ui.spacing().button_padding.x * 2.0 + 6.0;
+        let h = ui.cursor().top() - top;
+        let r = egui::Rect::from_min_size(egui::pos2(ui.max_rect().right() - w - 2.0, top + (h - 18.0).max(0.0) / 2.0), egui::vec2(w, 18.0_f32.min(h)));
+        let resp = ui.put(r, egui::Button::new(RichText::new(label).small()).small()).on_hover_text(tip);
+        clicked = resp.clicked();
+    }
     if open || force {
         body(ui);
     }
-    open
+    (open, clicked)
 }
 
 /// A section whose rows are plain widgets: pad them past the triangle column

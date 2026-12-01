@@ -129,6 +129,13 @@ pub enum Action {
     /// the branch split off from the default branch).
     OpenRebase(Option<String>),
     CloseRebase,
+    /// Branch cleanup (in place of the history): open it, load it against a
+    /// base, ask to confirm the selected branches, delete them.
+    OpenCleanup,
+    CloseCleanup,
+    LoadCleanup(String),
+    CleanupConfirm,
+    CleanupDelete { base: String, names: Vec<String>, remote: bool },
     /// All repositories at a glance (in place of the history).
     ToggleOverview,
     CloseOverview,
@@ -379,6 +386,8 @@ pub enum Dialog {
     Reattach { from: NoteTarget, to_commit: bool, value: String },
     Stash { opts: margin_core::git::StashOptions, mode: StashMode, picked: Vec<String>, focus: bool },
     StashBranch { stash: String, name: String },
+    /// Branch cleanup: exactly what will be deleted, before it is.
+    CleanupConfirm { base: String, groups: Vec<(String, Vec<(String, Vec<String>)>)>, remote: Vec<String>, risky: usize, names: Vec<String>, delete_remote: bool },
     /// Fix up: the commits to fold the staged changes into (None while loading).
     Fixup { targets: Option<Result<Vec<margin_core::rebase::FixupTarget>, String>>, staged: usize },
 }
@@ -438,6 +447,9 @@ pub struct RepoView {
     /// Insights, when open (in place of the history, like review mode).
     pub insights: Option<crate::insights::Insights>,
     insights_gen: u64,
+    /// Branch cleanup, when open (in place of the history).
+    pub cleanup: Option<crate::cleanup::Cleanup>,
+    cleanup_gen: u64,
     /// Git operations that can be undone (newest last), and undone ones that can be redone.
     pub undo: Vec<margin_core::undo::UndoPoint>,
     pub redo: Vec<margin_core::undo::UndoPoint>,
@@ -559,6 +571,8 @@ impl RepoView {
             rebase: None,
             insights: None,
             insights_gen: 0,
+            cleanup: None,
+            cleanup_gen: 0,
             undo: vec![],
             redo: vec![],
             file_view: None,
@@ -1744,6 +1758,83 @@ impl MarginApp {
                     self.handle(LoadInsights);
                 }
             }
+            OpenCleanup => {
+                let Some(rv) = &mut self.rv else { return };
+                rv.review = None;
+                rv.rebase = None;
+                rv.insights = None;
+                rv.file_view = None;
+                self.overview = false;
+                // compared with develop, else main / master, else the current branch
+                let locals: Vec<String> = rv.snap.as_ref().map_or(vec![], |s| s.refs.iter().filter(|r| r.kind == margin_core::git::RefKind::Local).map(|r| r.name.clone()).collect());
+                let base = ["develop", "main", "master"].into_iter().find(|b| locals.iter().any(|l| l == b)).map(str::to_string).or_else(|| rv.current_branch().map(str::to_string)).unwrap_or_else(|| "HEAD".into());
+                rv.cleanup_gen += 1;
+                rv.cleanup = Some(crate::cleanup::Cleanup::new(base.clone(), rv.cleanup_gen));
+                self.handle(LoadCleanup(base));
+            }
+            CloseCleanup => {
+                if let Some(rv) = &mut self.rv {
+                    rv.cleanup = None;
+                }
+            }
+            LoadCleanup(base) => {
+                let Some(rv) = &mut self.rv else { return };
+                let Some(cl) = rv.cleanup.as_mut() else { return };
+                rv.cleanup_gen += 1;
+                cl.generation = rv.cleanup_gen;
+                cl.base = base.clone();
+                cl.list = None;
+                let (repo, generation) = (rv.repo.clone(), cl.generation);
+                self.jobs.spawn(move || Msg::CleanupLoaded {
+                    workdir: repo.workdir.clone(),
+                    generation,
+                    result: margin_core::cleanup::candidates(&repo, &base, crate::cleanup::STALE_DAYS, margin_core::time_now()).map_err(|e| e.0),
+                    base,
+                });
+            }
+            CleanupConfirm => {
+                let Some(rv) = &self.rv else { return };
+                let Some(cl) = &rv.cleanup else { return };
+                let Some(Ok(list)) = &cl.list else { return };
+                let picked: Vec<&margin_core::cleanup::Candidate> = list.iter().filter(|c| cl.selected.contains(&c.name)).collect();
+                if picked.is_empty() {
+                    return;
+                }
+                let groups = [margin_core::cleanup::Group::Merged, margin_core::cleanup::Group::Gone, margin_core::cleanup::Group::Stale]
+                    .into_iter()
+                    .filter_map(|g| {
+                        let rows: Vec<(String, Vec<String>)> = picked
+                            .iter()
+                            .filter(|c| c.group == g)
+                            .map(|c| {
+                                // only what's worth a second look next to each name
+                                let mut marks: Vec<String> = c.reasons(&cl.base).into_iter().filter(|r| r.contains("not ") || r.contains("no remote")).collect();
+                                if rv.has_note(&NoteTarget::Branch(c.name.clone())) {
+                                    marks.push("has a note".into());
+                                }
+                                (c.name.clone(), marks)
+                            })
+                            .collect();
+                        (!rows.is_empty()).then(|| (g.label().to_string(), rows))
+                    })
+                    .collect();
+                let remote: Vec<String> = if cl.remote { picked.iter().filter_map(|c| c.remote_branch.clone()).collect() } else { vec![] };
+                let risky = picked.iter().filter(|c| !c.safe).count();
+                self.dialog = Some(Dialog::CleanupConfirm {
+                    base: cl.base.clone(),
+                    groups,
+                    remote,
+                    risky,
+                    names: picked.iter().map(|c| c.name.clone()).collect(),
+                    delete_remote: cl.remote,
+                });
+            }
+            CleanupDelete { base, names, remote } => {
+                // (undo restores the local branches; the remote ones aren't undone)
+                self.op_undo("Delete branches", Some(UndoMode::Keep), move |r| {
+                    r.delete_branches(&base, &names, remote, crate::cleanup::STALE_DAYS, margin_core::time_now(), None).map(|d| d.summary())
+                });
+            }
             CloseInsights => {
                 if let Some(rv) = &mut self.rv {
                     rv.insights = None;
@@ -2603,6 +2694,12 @@ impl MarginApp {
                         if redo { rv.undo.push(*point) } else { rv.redo.push(*point) }
                         self.info(format!("{} “{label}”: {what}", if redo { "Redone" } else { "Undone" }));
                         self.status_git = Some(!redo);
+                        // restored (or deleted again) branches: the cleanup list again
+                        if label == "Delete branches" {
+                            if let Some(base) = self.rv.as_ref().and_then(|rv| rv.cleanup.as_ref()).map(|c| c.base.clone()) {
+                                self.handle(Action::LoadCleanup(base));
+                            }
+                        }
                     }
                     Err(e) => {
                         // (it may work later, e.g. once a conflict is resolved)
@@ -2640,6 +2737,12 @@ impl MarginApp {
                 }
                 if refresh {
                     self.refresh();
+                }
+                // the cleanup list again after deleting (or undoing a delete)
+                if label == "Delete branches" {
+                    if let Some(base) = self.rv.as_ref().and_then(|rv| rv.cleanup.as_ref()).map(|c| c.base.clone()) {
+                        self.handle(Action::LoadCleanup(base));
+                    }
                 }
                 if matches!(label.as_str(), "Push" | "Fetch" | "Pull") {
                     if let Some(rv) = &mut self.rv {
@@ -2761,6 +2864,11 @@ impl MarginApp {
                 }
                 let path = f.path.clone();
                 f.blame = Some(result.map(|b| crate::file_view::ShownBlame::new(b, &path)));
+            }
+            Msg::CleanupLoaded { workdir, generation, base, result } => {
+                if let Some(cl) = self.rv.as_mut().filter(|rv| rv.repo.workdir == workdir).and_then(|rv| rv.cleanup.as_mut()).filter(|c| c.generation == generation && c.base == base) {
+                    cl.set(result);
+                }
             }
             Msg::InsightsLoaded { workdir, generation, result } => {
                 if let Some(ins) = self.rv.as_mut().filter(|rv| rv.repo.workdir == workdir).and_then(|rv| rv.insights.as_mut()).filter(|i| i.generation == generation) {
@@ -2975,6 +3083,49 @@ impl MarginApp {
                                 o.keep_staged = false;
                             }
                             run = Some(Action::StashWith(o));
+                            close = true;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            close = true;
+                        }
+                    });
+                }
+                Dialog::CleanupConfirm { base, groups, remote, risky, names, delete_remote } => {
+                    let n = names.len();
+                    let s = if n == 1 { "" } else { "es" };
+                    ui.heading(if remote.is_empty() { format!("Delete {n} local branch{s}?") } else { format!("Delete {n} local branch{s} and {} on the remote?", remote.len()) });
+                    ui.label(egui::RichText::new("These will be deleted. Local branches can be brought back with Undo (⌘Z / Ctrl+Z); notes on them move to Detached notes.").small().color(theme::TEXT_DIM()));
+                    ui.add_space(6.0);
+                    egui::ScrollArea::vertical().max_height(300.0).auto_shrink([false, true]).show(ui, |ui| {
+                        for (label, rows) in groups.iter() {
+                            ui.label(egui::RichText::new(format!("{label} · {}", rows.len())).small().color(theme::TEXT_DIM()));
+                            for (name, marks) in rows {
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.label(egui::RichText::new(name).monospace());
+                                    for m in marks {
+                                        let c = if m.contains("no remote") { theme::ERROR() } else if m == "has a note" { theme::lane(1) } else { theme::ACCENT() };
+                                        crate::cleanup::pill(ui, m, c);
+                                    }
+                                });
+                            }
+                            ui.add_space(4.0);
+                        }
+                        if !remote.is_empty() {
+                            ui.label(egui::RichText::new(format!("On the remote · {} (can't be undone from Margin)", remote.len())).small().color(theme::ERROR()));
+                            for r in remote.iter() {
+                                ui.label(egui::RichText::new(r).monospace());
+                            }
+                        }
+                    });
+                    if *risky > 0 {
+                        ui.add_space(4.0);
+                        ui.colored_label(theme::ERROR(), format!("{risky} of them {} work that isn't in {base}: check the marks above.", if *risky == 1 { "has" } else { "have" }));
+                    }
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        let go = egui::Button::new(egui::RichText::new(format!("Delete {n} branch{s}")).color(egui::Color32::WHITE).strong()).fill(theme::ERROR());
+                        if ui.add(go).clicked() {
+                            run = Some(Action::CleanupDelete { base: base.clone(), names: names.clone(), remote: *delete_remote });
                             close = true;
                         }
                         if ui.button("Cancel").clicked() {
@@ -3677,7 +3828,15 @@ impl eframe::App for MarginApp {
             let rebasing = rv.rebase.is_some();
             let insighting = rv.insights.is_some();
             let filing = rv.file_view.is_some();
-            let reviewing = rv.review.is_some() || resolving || rebasing || insighting || filing;
+            let cleaning = rv.cleanup.is_some();
+            let reviewing = rv.review.is_some() || resolving || rebasing || insighting || filing || cleaning;
+            // bases to compare a cleanup with: long-lived branches, and the current one
+            let bases: Vec<String> = if cleaning {
+                let cur = rv.current_branch().map(str::to_string);
+                rv.snap.as_ref().map_or(vec![], |s| s.refs.iter().filter(|r| r.kind == margin_core::git::RefKind::Local && (margin_core::cleanup::protected(&r.name) || Some(&r.name) == cur.as_ref())).map(|r| r.name.clone()).collect())
+            } else {
+                vec![]
+            };
             if let Some(rows) = &ov_rows {
                 // All repositories: the whole window below the toolbar
                 let st = &mut self.overview_state;
@@ -3697,6 +3856,8 @@ impl eframe::App for MarginApp {
                         crate::rebase::show(ui, rv, &mut actions)
                     } else if filing && !resolving {
                         crate::file_view::show(ui, rv, &mut diff_prefs, &mut actions)
+                    } else if cleaning && !resolving {
+                        crate::cleanup::show(ui, rv, &bases, &mut actions)
                     } else if insighting && !resolving {
                         crate::insights::show(ui, rv, &mut actions)
                     } else if resolving {
