@@ -15,6 +15,8 @@ const MIN_W: f32 = 76.0;
 const MAX_W: f32 = 220.0;
 const PLUS_W: f32 = 34.0;
 const MORE_W: f32 = 52.0;
+/// The grid button (All repositories) left of the tabs.
+const ALL_W: f32 = 40.0;
 
 /// Tab labels: the folder name, plus its parent folder when two open tabs
 /// share a name ("app · work", "app · oss").
@@ -47,7 +49,9 @@ fn fit(natural: &[f32], active: usize, avail: f32) -> (std::ops::Range<usize>, f
     (start..start + k, ((avail - MORE_W) / k as f32).max(MIN_W))
 }
 
-pub fn show(ui: &mut Ui, tabs: &[(PathBuf, String, bool)], recent: &[String], actions: &mut Vec<Action>) {
+/// `overview`: All repositories is open (the grid button is the active
+/// "tab"); `attention`: tabs to mark with a red dot.
+pub fn show(ui: &mut Ui, tabs: &[(PathBuf, String, bool)], recent: &[String], overview: bool, attention: &[bool], actions: &mut Vec<Action>) {
     egui::Panel::top("tab_strip")
         .exact_size(H)
         .frame(egui::Frame::new().fill(theme::BG_DARK()))
@@ -57,7 +61,7 @@ pub fn show(ui: &mut Ui, tabs: &[(PathBuf, String, bool)], recent: &[String], ac
             let names = labels(tabs);
             let natural: Vec<f32> = names.iter().map(|n| (ui.painter().layout_no_wrap(n.clone(), font.clone(), theme::TEXT()).size().x + 44.0).clamp(MIN_W, MAX_W)).collect();
             let active = tabs.iter().position(|t| t.2).unwrap_or(0);
-            let avail = full.width() - 6.0 - PLUS_W;
+            let avail = full.width() - 6.0 - PLUS_W - ALL_W;
             let (shown, even_w) = fit(&natural, active, avail);
             let width = |i: usize| if even_w.is_nan() { natural[i] } else { even_w };
             // Drag to reorder: the dragged tab follows the cursor (where it was
@@ -65,7 +69,28 @@ pub fn show(ui: &mut Ui, tabs: &[(PathBuf, String, bool)], recent: &[String], ac
             let drag_id = ui.scope_id().with("tab_drag");
             let dragging: Option<(usize, f32)> = ui.data(|d| d.get_temp(drag_id)).filter(|(i, _): &(usize, f32)| shown.contains(i));
             let px = ui.input(|i| i.pointer.interact_pos().map(|p| p.x));
-            let left0 = full.left() + 6.0;
+            // the grid button: All repositories (⌘0)
+            let all = Rect::from_min_size(pos2(full.left() + 6.0, full.top() + 3.0), vec2(ALL_W - 6.0, H - 3.0));
+            let r = ui.interact(all, ui.scope_id().with("tab_all"), Sense::click());
+            let fill = if overview { theme::BG() } else if r.hovered() { theme::HOVER() } else { theme::BG_DARK() };
+            ui.painter().rect_filled(all, egui::CornerRadius { nw: 5, ne: 5, sw: 0, se: 0 }, fill);
+            if overview {
+                ui.painter().line_segment([all.left_top() + vec2(5.0, 0.0), all.right_top() - vec2(5.0, 0.0)], Stroke::new(2.0, theme::ACCENT()));
+            }
+            let gc = if overview { theme::ACCENT() } else { theme::TEXT_DIM() };
+            let c = all.center();
+            for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+                ui.painter().rect_filled(Rect::from_center_size(c + vec2(dx * 3.5, dy * 3.5), vec2(5.0, 5.0)), 1.0, gc);
+            }
+            let any = attention.iter().any(|a| *a);
+            if any && !overview {
+                ui.painter().circle_filled(all.right_top() + vec2(-6.0, 7.0), 2.5, theme::ERROR());
+            }
+            let key = if cfg!(target_os = "macos") { "⌘0" } else { "Ctrl+0" };
+            if r.on_hover_text(format!("All repositories ({key}): branch, changes, pull request and CI of every open tab")).clicked() {
+                actions.push(Action::ToggleOverview);
+            }
+            let left0 = full.left() + 6.0 + ALL_W;
             let strip_w: f32 = shown.clone().map(width).sum();
             // where the dragged tab is drawn, and the slot it would take
             let lifted = dragging.and_then(|(from, grab)| {
@@ -107,7 +132,7 @@ pub fn show(ui: &mut Ui, tabs: &[(PathBuf, String, bool)], recent: &[String], ac
                     continue; // painted last, over the others
                 }
                 let hovered = resp.hovered() && dragging.is_none();
-                paint_tab(ui, rect, name, *active, hovered, false, &font, i + 1 < tabs.len() && !tabs[i + 1].2 && !*active);
+                paint_tab(ui, rect, name, *active && !overview, hovered, false, &font, i + 1 < tabs.len() && !tabs[i + 1].2 && !*active, attention.get(i).copied().unwrap_or(false));
                 // × on the active or hovered tab
                 let close_rect = Rect::from_center_size(pos2(rect.right() - 13.0, rect.center().y), vec2(16.0, 16.0));
                 let close = ui.interact(close_rect, ui.scope_id().with(("tab_close", path.as_path())), Sense::click());
@@ -134,7 +159,7 @@ pub fn show(ui: &mut Ui, tabs: &[(PathBuf, String, bool)], recent: &[String], ac
                 let painter = ui.painter().clone().with_layer_id(egui::LayerId::new(egui::Order::Foreground, ui.scope_id().with("tab-lifted")));
                 painter.rect_filled(rect.translate(vec2(0.0, 2.0)).expand(1.0), 6.0, egui::Color32::from_black_alpha(70));
                 let mut sub = ui.new_child(egui::UiBuilder::new().max_rect(rect).layer_id(painter.layer_id()));
-                paint_tab(&mut sub, rect, &names[i], tabs[i].2, true, true, &font, false);
+                paint_tab(&mut sub, rect, &names[i], tabs[i].2 && !overview, true, true, &font, false, attention.get(i).copied().unwrap_or(false));
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
             }
             if let Some((from, _)) = dragging {
@@ -238,7 +263,7 @@ mod tests {
 /// A tab: its background (the active one attached to the toolbar, with the
 /// accent line), the name shortened in the middle to fit, a separator.
 #[allow(clippy::too_many_arguments)]
-fn paint_tab(ui: &mut Ui, rect: Rect, name: &str, active: bool, hovered: bool, lifted: bool, font: &egui::FontId, separator: bool) {
+fn paint_tab(ui: &mut Ui, rect: Rect, name: &str, active: bool, hovered: bool, lifted: bool, font: &egui::FontId, separator: bool, attention: bool) {
     let p = ui.painter();
     let fill = if active {
         theme::BG()
@@ -268,6 +293,10 @@ fn paint_tab(ui: &mut Ui, rect: Rect, name: &str, active: bool, hovered: bool, l
         g = p.layout_no_wrap(text.clone(), font.clone(), color);
     }
     p.galley(pos2(rect.left() + 12.0, rect.center().y - g.size().y / 2.0), g, color);
+    // needs attention (CI failed, a conflict, …): a red dot before the name
+    if attention {
+        p.circle_filled(pos2(rect.left() + 6.0, rect.center().y), 2.5, theme::ERROR());
+    }
 }
 
 fn paint_close(ui: &Ui, r: Rect, hovered: bool) {

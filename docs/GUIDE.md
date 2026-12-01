@@ -137,6 +137,16 @@ Put changes aside to get back to later.
 - **New branch from stash…** makes a branch at the commit the stash was made on, checks it out and applies the stash there (removing it if it applies cleanly): the way out when a stash no longer applies where you are.
 - Stashing some files while other files are staged keeps those others out of the stash, and staged (plain `git stash` would record them in the stash too).
 
+## All repositories
+
+Every open tab in one table: **⌘0 / Ctrl+0**, the grid button left of the tabs, or **⌘P → All repositories**. It takes the place of the history; click a row to go to that repository, or Esc to go back.
+
+- **Each row:** the repository and its folder; the branch with **↑ahead / ↓behind** its upstream (or *no upstream*); how many **local branches** and **worktrees** it has (the main folder counts as one; more are in bold); the working tree (conflicts, staged, changed, or *clean*); the branch's **pull request** (number, checks dot, review state); its latest **CI** run (✓ passed, ✗ failed, ● running); and when it was last **fetched**. Every tab's status is read again when the overview opens.
+- **Needs attention** (a red edge on the row, and a red dot on its tab and on the grid button): CI failed, a merge conflict, or behind its upstream while you have local changes (pull before you push). Those rows come first.
+- **Filters** with counts: All, Needs attention, Changes, Behind, Open PR. Click a column header to sort by name, most branches, most worktrees, most changes or last fetched (again: back to needs attention first).
+- **Row buttons** on hover: **Fetch**, and **Pull ↓n** when the branch is behind; they run on that repository without switching to it. **Fetch all** fetches every open repository in the background.
+- Pull requests and CI come from what Margin already loads: a tab's PR status once it has been shown, and CI from [CI notifications](#ci-notifications) (on unless set to Off).
+
 ## Insights
 
 Who changed what, where and when, from the history: **⌘P / Ctrl+P → Insights** (macOS: **Repository → Insights**). It takes the place of the history, like review mode; **‹ History** or Esc goes back.

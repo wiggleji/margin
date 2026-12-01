@@ -219,6 +219,7 @@ mod mac {
                     &b.repo("Add Worktree…", None, Cmd::Palette("Worktree/Add worktree for branch…")),
                     &b.repo("Git Flow…", None, Cmd::Palette("git flow")),
                     &sep(),
+                    &b.repo("All Repositories", None, Cmd::Palette("Repository/All repositories")),
                     &b.repo("Insights", None, Cmd::Palette("Repository/Insights")),
                     &b.repo("File History…", None, Cmd::Palette("Repository/File history…")),
                     &b.repo("Blame File…", None, Cmd::Palette("Repository/Blame file…")),

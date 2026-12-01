@@ -18,6 +18,7 @@ mod markdown_view;
 mod mention;
 mod menu_bar;
 mod notify;
+mod overview;
 mod note_format;
 mod notes_panel;
 mod palette;
