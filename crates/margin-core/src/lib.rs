@@ -19,8 +19,10 @@
 //! * `file_history` – one file through time: its commits (following renames) and blame.
 //! * `undo`     – undo / redo for git operations (what they changed in the local refs).
 //! * `ci`       – CI notifications: which GitHub Actions runs just finished.
+//! * `cleanup`  – branch cleanup: merged, gone-on-remote and old local branches.
 
 pub mod ci;
+pub mod cleanup;
 pub mod config;
 pub mod conflict;
 pub mod detached;
