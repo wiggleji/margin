@@ -129,6 +129,13 @@ pub enum Action {
     /// the branch split off from the default branch).
     OpenRebase(Option<String>),
     CloseRebase,
+    /// All repositories at a glance (in place of the history).
+    ToggleOverview,
+    CloseOverview,
+    /// Fetch one open repository (None: all of them) from the overview, in the background.
+    OverviewFetch(Option<PathBuf>),
+    /// Pull an open repository from the overview (it needn't be the active tab).
+    OverviewPull(PathBuf),
     /// Fold the staged changes into an earlier commit: pick it (None), or do it.
     OpenFixup,
     Fixup(String),
@@ -714,6 +721,12 @@ pub struct MarginApp {
     pub status_git: Option<bool>,
     /// Who's signed in on each GitHub host (for CI notifications: your runs).
     ci_logins: HashMap<String, String>,
+    /// All repositories: open, its filter and sort, each tab's status as
+    /// read when it opened, and the tabs being read or fetched.
+    pub overview: bool,
+    overview_state: crate::overview::State,
+    ov_status: HashMap<PathBuf, margin_core::git::Status>,
+    ov_busy: std::collections::HashSet<PathBuf>,
     pub palette: Option<crate::palette::Palette>,
     /// Focus the commit search box on the next frame (Edit → Find Commits).
     pub focus_search: bool,
@@ -775,6 +788,10 @@ impl MarginApp {
             status_undo: vec![],
             status_git: None,
             ci_logins: HashMap::new(),
+            overview: false,
+            overview_state: Default::default(),
+            ov_status: HashMap::new(),
+            ov_busy: Default::default(),
             palette: None,
             focus_search: false,
             diff_hovered: false,
@@ -1380,6 +1397,7 @@ impl MarginApp {
                 Err(e) => self.err(format!("{}: {e}", p.display())),
             },
             SwitchTab(i) => {
+                self.overview = false;
                 if i == self.active_pos || i >= self.tab_count() {
                     return;
                 }
@@ -1562,6 +1580,37 @@ impl MarginApp {
                     ResetMode::Hard => UndoMode::Keep,
                 };
                 self.op_undo("Reset", Some(undo), move |r| r.reset(&id, mode).map(|_| String::new()))
+            }
+            ToggleOverview => {
+                self.overview = !self.overview;
+                if self.overview {
+                    // read every tab's status again (cheap; background tabs may be stale)
+                    let repos: Vec<Repo> = self.rv.iter().chain(self.others.iter()).map(|t| t.repo.clone()).collect();
+                    for repo in repos {
+                        self.ov_busy.insert(repo.workdir.clone());
+                        self.jobs.spawn(move || Msg::OverviewStatus { path: repo.workdir.clone(), result: repo.status().map_err(|e| e.0) });
+                    }
+                }
+            }
+            CloseOverview => self.overview = false,
+            OverviewFetch(which) => {
+                let repos: Vec<Repo> = self.rv.iter().chain(self.others.iter()).filter(|t| which.as_ref().is_none_or(|w| *w == t.repo.workdir) && !t.auto_fetching).map(|t| t.repo.clone()).collect();
+                for repo in repos {
+                    self.ov_busy.insert(repo.workdir.clone());
+                    self.jobs.spawn(move || Msg::OverviewFetched { path: repo.workdir.clone(), result: repo.fetch().map_err(|e| e.0) });
+                }
+            }
+            OverviewPull(path) => {
+                if self.rv.as_ref().is_some_and(|rv| rv.repo.workdir == path) {
+                    return self.handle(Pull);
+                }
+                let Some(repo) = self.others.iter().find(|t| t.repo.workdir == path).map(|t| t.repo.clone()) else { return };
+                if let Some(b) = &self.busy {
+                    return self.err(format!("Busy: {b}…"));
+                }
+                self.busy = Some("Pull".into());
+                self.ov_busy.insert(path.clone());
+                self.jobs.spawn(move || Msg::OpDone { workdir: repo.workdir.clone(), result: repo.pull().map_err(|e| e.0), label: "Pull".into(), refresh: true, undo: None });
             }
             OpenFixup => {
                 let Some(rv) = &self.rv else { return };
@@ -2300,6 +2349,14 @@ impl MarginApp {
     }
 
     fn on_msg(&mut self, m: Msg) {
+        // a pull started from All repositories: read that tab's status again
+        if let Msg::OpDone { workdir, .. } = &m {
+            if self.ov_busy.remove(workdir) {
+                if let Some(repo) = self.rv.iter().chain(self.others.iter()).find(|t| &t.repo.workdir == workdir).map(|t| t.repo.clone()) {
+                    self.jobs.spawn(move || Msg::OverviewStatus { path: repo.workdir.clone(), result: repo.status().map_err(|e| e.0) });
+                }
+            }
+        }
         if let Some(wd) = m.workdir() {
             if self.rv.as_ref().map(|r| &r.repo.workdir) != Some(wd) {
                 let wd = wd.clone();
@@ -2481,6 +2538,29 @@ impl MarginApp {
                 }
             }
             Msg::CiRuns { workdir, login, result } => self.on_ci_runs(workdir, login, result),
+            Msg::OverviewStatus { path, result } => {
+                self.ov_busy.remove(&path);
+                if let Ok(st) = result {
+                    self.ov_status.insert(path, st);
+                }
+            }
+            Msg::OverviewFetched { path, result } => {
+                if let Some(t) = self.rv.iter_mut().chain(self.others.iter_mut()).find(|t| t.repo.workdir == path) {
+                    t.last_fetch = Some(std::time::Instant::now());
+                    t.stale = true;
+                }
+                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                match result {
+                    Ok(_) => self.info(format!("Fetched {name}")),
+                    Err(e) => self.err(format!("{name}: fetch failed: {e}")),
+                }
+                if self.rv.as_ref().is_some_and(|rv| rv.repo.workdir == path) {
+                    self.refresh();
+                }
+                // and its ahead / behind again
+                let Some(repo) = self.rv.iter().chain(self.others.iter()).find(|t| t.repo.workdir == path).map(|t| t.repo.clone()) else { return };
+                self.jobs.spawn(move || Msg::OverviewStatus { path: repo.workdir.clone(), result: repo.status().map_err(|e| e.0) });
+            }
             Msg::CiClicked { workdir, branch } => {
                 // bring Margin forward on that repository, at the branch
                 self.ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
@@ -3407,6 +3487,10 @@ impl eframe::App for MarginApp {
             }
         }
 
+        // ⌘0 (Ctrl+0): All repositories
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Num0)) && self.rv.is_some() {
+            self.handle(Action::ToggleOverview);
+        }
         // ⌘Z / ⌘⇧Z (Ctrl elsewhere) outside text fields: undo / redo the last
         // git operation (in a text field they undo typing)
         if ctx.memory(|m| m.focused().is_none()) && self.palette.is_none() && self.dialog.is_none() && !self.show_settings {
@@ -3504,8 +3588,10 @@ impl eframe::App for MarginApp {
             // Tab strip first so it sits above the toolbar.
             let tabs = self.tabs();
             let recent = self.recent_closed(&tabs);
-            crate::tab_strip::show(ui, &tabs, &recent, &mut actions);
+            let attention: Vec<bool> = self.overview_rows().iter().map(|r| r.attention()).collect();
+            crate::tab_strip::show(ui, &tabs, &recent, self.overview, &attention, &mut actions);
             self.toolbar(ui, &mut actions);
+            let ov_rows = self.overview.then(|| self.overview_rows());
             let tasks_configured = self.rv.as_ref().is_some_and(|rv| self.tasks_available(rv));
             let links = self.task_links();
             // Sidebar: where My tasks come from, and whether to suggest GitHub Issues
@@ -3577,7 +3663,11 @@ impl eframe::App for MarginApp {
             let insighting = rv.insights.is_some();
             let filing = rv.file_view.is_some();
             let reviewing = rv.review.is_some() || resolving || rebasing || insighting || filing;
-            if reviewing {
+            if let Some(rows) = &ov_rows {
+                // All repositories: the whole window below the toolbar
+                let st = &mut self.overview_state;
+                egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BG()).inner_margin(egui::Margin::symmetric(12, 4))).show(ui, |ui| crate::overview::show(ui, st, rows, &mut actions));
+            } else if reviewing {
                 // Review mode: the sidebar, then the comparison in place of the
                 // history, details and notes.
                 let max_sidebar = (ui.available_width() * 0.4).max(160.0);
@@ -3708,6 +3798,40 @@ impl MarginApp {
 
     /// Start a background fetch when due; otherwise ask egui to wake us at the
     /// due time (no polling thread, no repaints in between).
+    /// All repositories: one row per open tab, in tab order.
+    fn overview_rows(&self) -> Vec<crate::overview::Row> {
+        let mut tabs: Vec<&RepoView> = self.others.iter().collect();
+        if let Some(rv) = &self.rv {
+            tabs.insert(self.active_pos.min(tabs.len()), rv);
+        }
+        tabs.into_iter()
+            .enumerate()
+            .map(|(i, t)| {
+                let st = self.ov_status.get(&t.repo.workdir).or(t.snap.as_ref().map(|s| &s.status));
+                let branch = st.and_then(|s| s.branch.clone());
+                let files = st.map_or(&[][..], |s| &s.files[..]);
+                crate::overview::Row {
+                    tab: i,
+                    workdir: t.repo.workdir.clone(),
+                    name: t.repo.name(),
+                    path: tilde(&t.repo.workdir),
+                    head: st.and_then(|s| s.head_oid.clone()).unwrap_or_default(),
+                    upstream: st.is_some_and(|s| s.upstream.is_some()),
+                    ahead: st.map_or(0, |s| s.ahead),
+                    behind: st.map_or(0, |s| s.behind),
+                    conflicts: files.iter().filter(|f| f.conflicted).count(),
+                    staged: files.iter().filter(|f| !f.conflicted && f.is_staged()).count(),
+                    changed: files.iter().filter(|f| !f.conflicted && (f.is_unstaged() || f.is_untracked())).count(),
+                    pr: branch.as_ref().and_then(|b| t.prs.get(b)).cloned(),
+                    ci: branch.as_ref().and_then(|b| t.ci.latest_on(b)).cloned(),
+                    fetched: t.last_fetch,
+                    busy: self.ov_busy.contains(&t.repo.workdir) || t.auto_fetching,
+                    branch,
+                }
+            })
+            .collect()
+    }
+
     /// CI notifications: look at each open repository's GitHub Actions runs
     /// once a minute (a conditional request: free when nothing changed).
     fn ci_tick(&mut self, ctx: &egui::Context) {

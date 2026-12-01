@@ -161,6 +161,8 @@ fn repository(app: &MarginApp, v: &mut Vec<Command>) {
     v.push(c(Group::Repository, "Open in Terminal", "", "shell console", vec![], act(move |_| vec![Action::OpenPath { path: p.clone(), terminal: true }])));
     let p = path.display().to_string();
     v.push(c(Group::Repository, "Copy repository path", "", "clipboard", vec![], act(move |_| vec![Action::Copy(p.clone())])));
+    let key = if cfg!(target_os = "macos") { "⌘0" } else { "Ctrl+0" };
+    v.push(c(Group::Repository, "All repositories", &format!("branch, changes, PR and CI of every open tab · {key}"), "overview dashboard tabs status all repos", vec![], act(|_| vec![Action::ToggleOverview])));
     v.push(c(Group::Repository, "Insights", "who changed what, where and when", "analytics statistics stats contributors activity hotspots folders directories ownership", vec![], act(|_| vec![Action::OpenInsights])));
     if let Some(rv) = &app.rv {
         let files: Vec<Item> = rv.repo.tracked_files().unwrap_or_default().into_iter().map(Item::simple).collect();

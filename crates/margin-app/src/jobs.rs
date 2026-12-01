@@ -74,6 +74,9 @@ pub enum Msg {
     /// GitHub Actions runs of a repository (None: unchanged since `etag`),
     /// with who's signed in (to pick out your runs).
     CiRuns { workdir: PathBuf, login: Option<String>, result: Result<Option<(Vec<margin_core::ci::Run>, Option<String>)>, String> },
+    /// All repositories: a tab's status, read again; a tab fetched.
+    OverviewStatus { path: PathBuf, result: Result<margin_core::git::Status, String> },
+    OverviewFetched { path: PathBuf, result: Result<String, String> },
     /// A CI notification was clicked: show that repository and branch.
     CiClicked { workdir: PathBuf, branch: String },
     /// Background auto-fetch finished (kept separate from `OpDone` so it never
@@ -132,7 +135,7 @@ impl Msg {
             | Msg::ReviewSubmitted { workdir, .. }
             | Msg::OpenPrs { workdir, .. }
             | Msg::Detached { workdir, .. } => Some(workdir),
-            Msg::Task { .. } | Msg::MyTasks(_) | Msg::AccountTest { .. } | Msg::CliInstalled(_) | Msg::CiClicked { .. } | Msg::UpdateChecked { .. } | Msg::UpdateStaged(_) => None,
+            Msg::Task { .. } | Msg::MyTasks(_) | Msg::AccountTest { .. } | Msg::CliInstalled(_) | Msg::CiClicked { .. } | Msg::OverviewStatus { .. } | Msg::OverviewFetched { .. } | Msg::UpdateChecked { .. } | Msg::UpdateStaged(_) => None,
         }
     }
 }

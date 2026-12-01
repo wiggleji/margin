@@ -76,6 +76,8 @@ pub struct CiWatch {
     primed: bool,
     /// The last answer's ETag, for the next conditional request.
     pub etag: Option<String>,
+    /// The runs as last seen, newest first.
+    pub runs: Vec<Run>,
 }
 
 impl CiWatch {
@@ -103,7 +105,13 @@ impl CiWatch {
         // remember only what's on the page now (it's the newest runs)
         self.seen = runs.iter().map(|r| ((r.id, r.attempt), r.status == "completed")).collect();
         self.primed = true;
+        self.runs = runs.to_vec();
         out
+    }
+
+    /// The newest run on `branch`, as last seen.
+    pub fn latest_on(&self, branch: &str) -> Option<&Run> {
+        self.runs.iter().find(|r| r.branch == branch)
     }
 }
 
