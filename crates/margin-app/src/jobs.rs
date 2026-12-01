@@ -75,7 +75,8 @@ pub enum Msg {
     /// with who's signed in (to pick out your runs).
     CiRuns { workdir: PathBuf, login: Option<String>, result: Result<Option<(Vec<margin_core::ci::Run>, Option<String>)>, String> },
     /// All repositories: a tab's status, read again; a tab fetched.
-    OverviewStatus { path: PathBuf, result: Result<margin_core::git::Status, String> },
+    /// (with the number of local branches and of worktrees)
+    OverviewStatus { path: PathBuf, result: Result<(margin_core::git::Status, usize, usize), String> },
     OverviewFetched { path: PathBuf, result: Result<String, String> },
     /// A CI notification was clicked: show that repository and branch.
     CiClicked { workdir: PathBuf, branch: String },

@@ -645,6 +645,15 @@ impl RepoView {
 pub const RECENT_REPOS: usize = 10;
 
 /// `/Users/me/src` → `~/src` for display.
+/// A tab's status for All repositories, with its number of local branches
+/// and of worktrees (the main one included; bare ones left out).
+fn overview_status(repo: &Repo) -> Result<(margin_core::git::Status, usize, usize), String> {
+    let st = repo.status().map_err(|e| e.0)?;
+    let branches = repo.run(&["for-each-ref", "--format=%(refname)", "refs/heads"]).map_or(0, |o| o.lines().count());
+    let worktrees = repo.worktrees().map_or(1, |w| w.iter().filter(|w| !w.bare).count().max(1));
+    Ok((st, branches, worktrees))
+}
+
 /// How an operation is undone, if it can be: commits go back to the staging
 /// area, branch moves back with `reset --keep`. Operations that only change
 /// files or the remote (staging, discard, stash push / apply / pop, fetch,
@@ -726,6 +735,8 @@ pub struct MarginApp {
     pub overview: bool,
     overview_state: crate::overview::State,
     ov_status: HashMap<PathBuf, margin_core::git::Status>,
+    /// (local branches, worktrees) per tab, read with its status.
+    ov_counts: HashMap<PathBuf, (usize, usize)>,
     ov_busy: std::collections::HashSet<PathBuf>,
     pub palette: Option<crate::palette::Palette>,
     /// Focus the commit search box on the next frame (Edit → Find Commits).
@@ -791,6 +802,7 @@ impl MarginApp {
             overview: false,
             overview_state: Default::default(),
             ov_status: HashMap::new(),
+            ov_counts: HashMap::new(),
             ov_busy: Default::default(),
             palette: None,
             focus_search: false,
@@ -1588,7 +1600,7 @@ impl MarginApp {
                     let repos: Vec<Repo> = self.rv.iter().chain(self.others.iter()).map(|t| t.repo.clone()).collect();
                     for repo in repos {
                         self.ov_busy.insert(repo.workdir.clone());
-                        self.jobs.spawn(move || Msg::OverviewStatus { path: repo.workdir.clone(), result: repo.status().map_err(|e| e.0) });
+                        self.jobs.spawn(move || Msg::OverviewStatus { path: repo.workdir.clone(), result: overview_status(&repo) });
                     }
                 }
             }
@@ -2353,7 +2365,7 @@ impl MarginApp {
         if let Msg::OpDone { workdir, .. } = &m {
             if self.ov_busy.remove(workdir) {
                 if let Some(repo) = self.rv.iter().chain(self.others.iter()).find(|t| &t.repo.workdir == workdir).map(|t| t.repo.clone()) {
-                    self.jobs.spawn(move || Msg::OverviewStatus { path: repo.workdir.clone(), result: repo.status().map_err(|e| e.0) });
+                    self.jobs.spawn(move || Msg::OverviewStatus { path: repo.workdir.clone(), result: overview_status(&repo) });
                 }
             }
         }
@@ -2540,8 +2552,9 @@ impl MarginApp {
             Msg::CiRuns { workdir, login, result } => self.on_ci_runs(workdir, login, result),
             Msg::OverviewStatus { path, result } => {
                 self.ov_busy.remove(&path);
-                if let Ok(st) = result {
-                    self.ov_status.insert(path, st);
+                if let Ok((st, branches, worktrees)) = result {
+                    self.ov_status.insert(path.clone(), st);
+                    self.ov_counts.insert(path, (branches, worktrees));
                 }
             }
             Msg::OverviewFetched { path, result } => {
@@ -2559,7 +2572,7 @@ impl MarginApp {
                 }
                 // and its ahead / behind again
                 let Some(repo) = self.rv.iter().chain(self.others.iter()).find(|t| t.repo.workdir == path).map(|t| t.repo.clone()) else { return };
-                self.jobs.spawn(move || Msg::OverviewStatus { path: repo.workdir.clone(), result: repo.status().map_err(|e| e.0) });
+                self.jobs.spawn(move || Msg::OverviewStatus { path: repo.workdir.clone(), result: overview_status(&repo) });
             }
             Msg::CiClicked { workdir, branch } => {
                 // bring Margin forward on that repository, at the branch
@@ -3825,6 +3838,9 @@ impl MarginApp {
                     pr: branch.as_ref().and_then(|b| t.prs.get(b)).cloned(),
                     ci: branch.as_ref().and_then(|b| t.ci.latest_on(b)).cloned(),
                     fetched: t.last_fetch,
+                    // read with the status, else from the tab's last refresh
+                    branches: self.ov_counts.get(&t.repo.workdir).map(|c| c.0).or_else(|| t.snap.as_ref().map(|s| s.refs.iter().filter(|r| r.kind == margin_core::git::RefKind::Local).count())),
+                    worktrees: self.ov_counts.get(&t.repo.workdir).map(|c| c.1).or_else(|| t.snap.as_ref().map(|s| s.worktrees.len())),
                     busy: self.ov_busy.contains(&t.repo.workdir) || t.auto_fetching,
                     branch,
                 }
