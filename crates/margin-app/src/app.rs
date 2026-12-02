@@ -391,7 +391,8 @@ pub enum Dialog {
     StashBranch { stash: String, name: String },
     /// Branch cleanup: exactly what will be deleted, before it is.
     /// (each branch: name, nothing lost, why; the remote branches that go too)
-    CleanupConfirm { base: String, items: Vec<(String, bool, String)>, remote: Vec<String>, delete_remote: bool },
+    /// (and the worktree folders removed: path, ignored files lost for good, open as a tab)
+    CleanupConfirm { base: String, items: Vec<(String, bool, String)>, remote: Vec<String>, worktrees: Vec<(PathBuf, Vec<String>, bool)>, delete_remote: bool },
     /// Fix up: the commits to fold the staged changes into (None while loading).
     Fixup { targets: Option<Result<Vec<margin_core::rebase::FixupTarget>, String>>, staged: usize },
 }
@@ -1815,7 +1816,14 @@ impl MarginApp {
                     })
                     .collect();
                 let remote: Vec<String> = if cl.remote { picked.iter().filter_map(|c| c.remote_branch.clone()).collect() } else { vec![] };
-                self.dialog = Some(Dialog::CleanupConfirm { base: cl.base.clone(), items, remote, delete_remote: cl.remote });
+                let tabs: Vec<PathBuf> = self.tabs().into_iter().map(|t| margin_core::platform::canonical(&t.0)).collect();
+                let worktrees = picked
+                    .iter()
+                    .filter_map(|c| c.worktree.as_ref())
+                    .filter(|w| !w.missing)
+                    .map(|w| (w.path.clone(), w.precious().into_iter().map(str::to_string).collect(), tabs.contains(&margin_core::platform::canonical(&w.path))))
+                    .collect();
+                self.dialog = Some(Dialog::CleanupConfirm { base: cl.base.clone(), items, remote, worktrees, delete_remote: cl.remote });
             }
             CleanupFocus(name) => {
                 let Some(rv) = &mut self.rv else { return };
@@ -1842,9 +1850,20 @@ impl MarginApp {
                 });
             }
             CleanupDelete { base, names, remote } => {
+                // a worktree about to be removed that's open as a tab: close the tab first
+                let doomed: Vec<PathBuf> = self
+                    .rv
+                    .as_ref()
+                    .and_then(|rv| rv.cleanup.as_ref())
+                    .and_then(|cl| cl.list.as_ref())
+                    .and_then(|l| l.as_ref().ok())
+                    .map_or(vec![], |l| l.iter().filter(|c| names.contains(&c.name)).filter_map(|c| c.worktree.as_ref().map(|w| margin_core::platform::canonical(&w.path))).collect());
+                while let Some(i) = self.tabs().iter().position(|t| !t.2 && doomed.contains(&margin_core::platform::canonical(&t.0))) {
+                    self.handle(Action::CloseTab(i));
+                }
                 // (undo restores the local branches; the remote ones aren't undone)
                 self.op_undo("Delete branches", Some(UndoMode::Keep), move |r| {
-                    r.delete_branches(&base, &names, remote, crate::cleanup::STALE_DAYS, margin_core::time_now(), None).map(|d| d.summary())
+                    r.delete_branches(&base, &names, remote, true, crate::cleanup::STALE_DAYS, margin_core::time_now(), None).map(|d| d.summary())
                 });
             }
             CloseInsights => {
@@ -3125,7 +3144,7 @@ impl MarginApp {
                         }
                     });
                 }
-                Dialog::CleanupConfirm { base, items, remote, delete_remote } => {
+                Dialog::CleanupConfirm { base, items, remote, worktrees, delete_remote } => {
                     // A plain question, the one answer that matters (will
                     // anything be lost?), the totals, then each branch and why.
                     ui.set_width(520.0);
@@ -3141,7 +3160,7 @@ impl MarginApp {
                             ui.label(egui::RichText::new(format!("Delete {n} {}?", plural(n, "branch", "branches"))).size(18.0).strong());
                             if risky > 0 {
                                 ui.horizontal_wrapped(|ui| {
-                                    ui.label(egui::RichText::new(format!("{risky} of them {} work that exists nowhere else.", plural(risky, "has", "have"))).color(theme::ERROR()).strong());
+                                    ui.label(egui::RichText::new(format!("{risky} of them would lose work or files that exist nowhere else.")).color(theme::ERROR()).strong());
                                     if ok > 0 {
                                         ui.label(egui::RichText::new(format!("The rest {} already in {base}.", plural(ok, "is", "are"))).color(theme::TEXT_DIM()));
                                     }
@@ -3162,7 +3181,7 @@ impl MarginApp {
                             });
                         };
                         tile(&mut cols[0], ok, "nothing lost", theme::ADDED());
-                        tile(&mut cols[1], risky, &format!("work not in {base}"), if risky > 0 { theme::ERROR() } else { theme::ADDED() });
+                        tile(&mut cols[1], risky, "would lose something", if risky > 0 { theme::ERROR() } else { theme::ADDED() });
                         tile(&mut cols[2], remote.len(), "on the remote too, for good", if remote.is_empty() { theme::ADDED() } else { theme::ACCENT() });
                     });
                     ui.add_space(8.0);
@@ -3198,8 +3217,24 @@ impl MarginApp {
                             });
                             ui.add_space(8.0);
                         };
-                        card(ui, &format!("Already in {base}"), "safe to delete", theme::ADDED(), items.iter().filter(|i| i.1).collect());
-                        card(ui, &format!("Has work not in {base}"), "only on this computer", theme::ERROR(), items.iter().filter(|i| !i.1).collect());
+                        if !worktrees.is_empty() {
+                            egui::Frame::new().fill(theme::ACCENT().gamma_multiply(0.08)).stroke(egui::Stroke::new(1.0, theme::ACCENT().gamma_multiply(0.6))).corner_radius(6).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.label(egui::RichText::new(format!("Worktree folders removed · {} (Undo brings the branches back, not the folders)", worktrees.len())).color(theme::ACCENT()).strong());
+                                for (path, precious, open) in worktrees.iter() {
+                                    ui.horizontal_wrapped(|ui| {
+                                        ui.add(egui::Label::new(egui::RichText::new(tilde(path)).monospace().small()).truncate());
+                                        if *open {
+                                            crate::cleanup::pill(ui, "its tab closes", theme::lane(1));
+                                        }
+                                    });
+                                    if !precious.is_empty() {
+                                        ui.label(egui::RichText::new(format!("    deleted for good (ignored by git): {}", precious.join(", "))).small().color(theme::ERROR()));
+                                    }
+                                }
+                            });
+                            ui.add_space(6.0);
+                        }
                         if !remote.is_empty() {
                             egui::Frame::new().fill(theme::ERROR().gamma_multiply(0.08)).stroke(egui::Stroke::new(1.0, theme::ERROR().gamma_multiply(0.6))).corner_radius(6).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
                                 ui.set_width(ui.available_width());
@@ -3210,6 +3245,8 @@ impl MarginApp {
                             });
                             ui.add_space(6.0);
                         }
+                        card(ui, &format!("Already in {base}"), "safe to delete", theme::ADDED(), items.iter().filter(|i| i.1).collect());
+                        card(ui, "Would lose something", "read each reason", theme::ERROR(), items.iter().filter(|i| !i.1).collect());
                         let undo = if cfg!(target_os = "macos") { "⌘Z" } else { "Ctrl+Z" };
                         ui.label(egui::RichText::new(format!("Local branches come back with Undo ({undo}). Notes on them move to Detached notes.")).small().color(theme::TEXT_DIM()));
                     });
@@ -3927,6 +3964,7 @@ impl eframe::App for MarginApp {
             let cleaning = rv.cleanup.is_some();
             let reviewing = rv.review.is_some() || resolving || rebasing || insighting || filing || cleaning;
             // bases to compare a cleanup with: long-lived branches, and the current one
+            let open_tabs: Vec<PathBuf> = if cleaning { tabs.iter().map(|t| t.0.clone()).collect() } else { vec![] };
             let bases: Vec<String> = if cleaning {
                 let cur = rv.current_branch().map(str::to_string);
                 rv.snap.as_ref().map_or(vec![], |s| s.refs.iter().filter(|r| r.kind == margin_core::git::RefKind::Local && (margin_core::cleanup::protected(&r.name) || Some(&r.name) == cur.as_ref())).map(|r| r.name.clone()).collect())
@@ -3953,7 +3991,7 @@ impl eframe::App for MarginApp {
                     } else if filing && !resolving {
                         crate::file_view::show(ui, rv, &mut diff_prefs, &mut actions)
                     } else if cleaning && !resolving {
-                        crate::cleanup::show(ui, rv, &bases, &mut diff_prefs, &mut actions)
+                        crate::cleanup::show(ui, rv, &bases, &open_tabs, &mut diff_prefs, &mut actions)
                     } else if insighting && !resolving {
                         crate::insights::show(ui, rv, &mut actions)
                     } else if resolving {

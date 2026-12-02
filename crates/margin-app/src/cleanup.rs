@@ -55,18 +55,22 @@ fn ago(t: i64) -> String {
 
 /// A reason's colour: fine (green), worth a look (amber), loses work (red).
 fn tone(reason: &str) -> Color32 {
-    if reason.contains("no remote") {
+    if reason.contains("no remote") || reason.contains("uncommitted") || reason.contains("locked") || reason.contains("for good") {
         theme::ERROR()
     } else if reason.contains("not in") {
         theme::ACCENT()
     } else if reason.starts_with("in ") || reason.starts_with("all ") {
         theme::ADDED()
+    } else if reason.starts_with("rebuildable") {
+        theme::TEXT_DIM()
     } else {
         theme::lane(1)
     }
 }
 
-pub fn show(ui: &mut Ui, rv: &mut RepoView, bases: &[String], prefs: &mut crate::diff_view::DiffPrefs, actions: &mut Vec<Action>) {
+/// `open_tabs`: folders open as tabs in Margin (a worktree removed with its
+/// branch closes its tab first).
+pub fn show(ui: &mut Ui, rv: &mut RepoView, bases: &[String], open_tabs: &[std::path::PathBuf], prefs: &mut crate::diff_view::DiffPrefs, actions: &mut Vec<Action>) {
     let has_note = |rv: &RepoView, b: &str| rv.has_note(&NoteTarget::Branch(b.to_string()));
     let notes: HashSet<String> = match rv.cleanup.as_ref().and_then(|c| c.list.as_ref()) {
         Some(Ok(l)) => l.iter().filter(|c| has_note(rv, &c.name)).map(|c| c.name.clone()).collect(),
@@ -163,8 +167,8 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, bases: &[String], prefs: &mut crate:
             return;
         }
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            for g in [Group::Merged, Group::Gone, Group::Stale] {
-                let rows: Vec<&&Candidate> = visible.iter().filter(|c| c.group == g).collect();
+            for g in [Group::Merged, Group::Gone, Group::Stale, Group::Worktree] {
+                let rows: Vec<&&Candidate> = visible.iter().filter(|c| c.section() == g).collect();
                 if rows.is_empty() {
                     continue;
                 }
@@ -172,15 +176,18 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, bases: &[String], prefs: &mut crate:
                     Group::Merged => format!("every commit is already in {}: nothing is lost", cl.base),
                     Group::Gone => "the branch on the remote was deleted, usually after a squash-merged PR".into(),
                     Group::Stale => format!("no commits for {} days; not in {}", STALE_DAYS, cl.base),
+                    Group::Worktree => "checked out in another worktree: its folder is removed with it, only when it has no uncommitted changes".into(),
                 };
                 ui.add_space(6.0);
                 egui::Frame::new().fill(theme::BG_DARK()).inner_margin(egui::Margin::symmetric(8, 6)).corner_radius(4).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal_wrapped(|ui| {
-                        let all = rows.iter().all(|c| cl.selected.contains(&c.name));
+                        // (rows whose worktree git won't remove can't be ticked)
+                        let any = rows.iter().any(|c| c.selectable());
+                        let all = any && rows.iter().filter(|c| c.selectable()).all(|c| cl.selected.contains(&c.name));
                         let mut v = all;
-                        if ui.checkbox(&mut v, "").on_hover_text(if all { "Untick all in this group" } else { "Tick all in this group" }).changed() {
-                            for c in &rows {
+                        if ui.add_enabled(any, egui::Checkbox::without_text(&mut v)).on_hover_text(if all { "Untick all in this group" } else { "Tick all in this group" }).changed() {
+                            for c in rows.iter().filter(|c| c.selectable()) {
                                 if v {
                                     cl.selected.insert(c.name.clone());
                                 } else {
@@ -200,7 +207,10 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, bases: &[String], prefs: &mut crate:
                     let bg_idx = ui.painter().add(egui::Shape::Noop);
                     ui.horizontal(|ui| {
                         ui.add_space(8.0);
-                        if ui.checkbox(&mut on, "").changed() {
+                        let tip = if c.selectable() { "" } else { "Its worktree has uncommitted changes or is locked: git won't remove it" };
+                        let resp = ui.add_enabled(c.selectable(), egui::Checkbox::without_text(&mut on));
+                        let resp = if tip.is_empty() { resp } else { resp.on_disabled_hover_text(tip) };
+                        if resp.changed() {
                             if on {
                                 cl.selected.insert(c.name.clone());
                             } else {
@@ -218,6 +228,15 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, bases: &[String], prefs: &mut crate:
                                 }
                             });
                             ui.label(RichText::new(format!("{} · {} · {}", c.subject, c.author, ago(c.time))).small().color(theme::TEXT_DIM()));
+                            if let Some(w) = &c.worktree {
+                                let open = open_tabs.iter().any(|t| margin_core::platform::canonical(t) == margin_core::platform::canonical(&w.path));
+                                ui.horizontal(|ui| {
+                                    if open {
+                                        pill(ui, "open in Margin: its tab closes", theme::lane(1));
+                                    }
+                                    ui.add(egui::Label::new(RichText::new(format!("worktree {}", crate::app::tilde(&w.path))).small().color(theme::TEXT_DIM())).truncate());
+                                });
+                            }
                         });
                     });
                     // click the row (not the checkbox): show it on the right

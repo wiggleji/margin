@@ -7,8 +7,15 @@
 //!   of its changes (by patch-id) are still not in the base.
 //! * **Stale**: no commit for `stale_days`, not merged.
 //!
+//! Branches checked out in another worktree are offered in their own group
+//! ("In a worktree"): deleting one removes that worktree first, and only
+//! when git would lose nothing it tracks (no uncommitted or untracked files,
+//! not locked). Git deletes a worktree's *ignored* files with it (`.env`,
+//! `node_modules/`), so those are listed, and a worktree with ignored files
+//! other than rebuildable folders isn't ticked by default.
+//!
 //! Never offered: the current branch, the base, main / master / develop /
-//! trunk / release branches, and branches checked out in another worktree.
+//! trunk / release branches, and the main worktree's branch.
 //! A plan id (a hash of the base and every candidate's tip) lets a caller
 //! (an agent) delete exactly what it showed the user: if anything changed
 //! since, the delete is refused.
@@ -22,6 +29,8 @@ pub enum Group {
     Merged,
     Gone,
     Stale,
+    /// (only as a section: checked out in another worktree)
+    Worktree,
 }
 
 impl Group {
@@ -30,6 +39,7 @@ impl Group {
             Group::Merged => "Merged",
             Group::Gone => "Gone on remote",
             Group::Stale => "Old, not merged",
+            Group::Worktree => "In a worktree",
         }
     }
     pub fn key(self) -> &'static str {
@@ -37,6 +47,7 @@ impl Group {
             Group::Merged => "merged",
             Group::Gone => "gone",
             Group::Stale => "stale",
+            Group::Worktree => "worktree",
         }
     }
 }
@@ -60,13 +71,57 @@ pub struct Candidate {
     pub unpushed: usize,
     /// Ticked by default: nothing would be lost.
     pub safe: bool,
+    /// The other worktree it's checked out in (removed with it).
+    pub worktree: Option<Worktree>,
+}
+
+/// A worktree a candidate branch is checked out in.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Worktree {
+    pub path: std::path::PathBuf,
+    /// The folder is gone already: only git's record is left.
+    pub missing: bool,
+    /// `git worktree lock` (with its reason, maybe empty).
+    pub locked: Option<String>,
+    /// Uncommitted or untracked files (git won't remove it then).
+    pub dirty: usize,
+    /// Files git ignores (`.env`, `node_modules/`): deleted with the folder.
+    pub ignored: Vec<String>,
+}
+
+/// Folders a build or a package manager makes again.
+const REBUILDABLE: [&str; 16] = ["node_modules", "target", "build", "dist", "out", ".venv", "venv", "__pycache__", ".gradle", ".next", ".nuxt", ".cache", "coverage", ".pytest_cache", ".mypy_cache", ".tox"];
+
+impl Worktree {
+    /// Git would remove it (or it's gone already).
+    pub fn removable(&self) -> bool {
+        self.missing || (self.locked.is_none() && self.dirty == 0)
+    }
+    /// Its ignored files that aren't in a rebuildable folder (lost for good).
+    pub fn precious(&self) -> Vec<&str> {
+        self.ignored.iter().map(String::as_str).filter(|p| !p.trim_end_matches('/').split('/').any(|seg| REBUILDABLE.contains(&seg))).collect()
+    }
+    fn state(&self) -> String {
+        format!("{}:{}:{:?}:{}:{}", self.path.display(), self.missing, self.locked, self.dirty, self.ignored.join(","))
+    }
 }
 
 impl Candidate {
+    /// The section it's listed in: its group, or "In a worktree".
+    pub fn section(&self) -> Group {
+        if self.worktree.is_some() { Group::Worktree } else { self.group }
+    }
+
+    /// It can be ticked: not in a worktree git won't remove.
+    pub fn selectable(&self) -> bool {
+        self.worktree.as_ref().is_none_or(Worktree::removable)
+    }
+
     /// The reasons, in a few words each ("in develop", "2 commits not pushed").
     pub fn reasons(&self, base: &str) -> Vec<String> {
         let mut r = vec![];
         match self.group {
+            Group::Worktree => {}
             Group::Merged => r.push(format!("in {base}")),
             Group::Gone => {
                 r.push("origin branch deleted".into());
@@ -85,13 +140,49 @@ impl Candidate {
         if self.unpushed > 0 {
             r.push(format!("{} commit{} on no remote", self.unpushed, if self.unpushed == 1 { "" } else { "s" }));
         }
+        if let Some(w) = &self.worktree {
+            if w.missing {
+                r.push("worktree folder already gone".into());
+            } else if let Some(why) = &w.locked {
+                r.push(if why.is_empty() { "worktree locked".to_string() } else { format!("worktree locked: {why}") });
+            } else if w.dirty > 0 {
+                r.push(format!("{} uncommitted change{} in its worktree", w.dirty, if w.dirty == 1 { "" } else { "s" }));
+            }
+            let precious = w.precious();
+            if !precious.is_empty() {
+                r.push(format!("ignored files deleted for good: {}", shorten(&precious)));
+            } else if !w.ignored.is_empty() && !w.missing {
+                r.push(format!("rebuildable: {}", shorten(&w.ignored.iter().map(String::as_str).collect::<Vec<_>>())));
+            }
+        }
         r
     }
 }
 
 impl Candidate {
-    /// Why it can go (or what would be lost), in a sentence.
+    /// Why it can go (or what would be lost), in a sentence; with its worktree.
     pub fn why(&self, base: &str) -> String {
+        let mut s = self.why_branch(base);
+        if let Some(w) = &self.worktree {
+            // (the folder's name: the full path is shown next to it)
+            let path = w.path.file_name().map_or_else(|| w.path.display().to_string(), |n| n.to_string_lossy().into_owned());
+            let precious = w.precious();
+            s += &if w.missing {
+                format!(" Its worktree folder ({path}) is already gone; only git's record of it is removed.")
+            } else if let Some(r) = &w.locked {
+                format!(" Its worktree {path} is locked{}: unlock it first.", if r.is_empty() { String::new() } else { format!(" ({r})") })
+            } else if w.dirty > 0 {
+                format!(" Its worktree {path} has uncommitted changes: commit, stash or discard them first.")
+            } else if !precious.is_empty() {
+                format!(" Its worktree {path} is removed too, with files git ignores that can't be recovered: {}.", shorten(&precious))
+            } else {
+                format!(" Its worktree {path} is removed too.")
+            };
+        }
+        s
+    }
+
+    fn why_branch(&self, base: &str) -> String {
         let lost = if self.unpushed > 0 { format!(", and {} on no remote", if self.unpushed == 1 { "it's" } else { "they're" }) } else { String::new() };
         match self.group {
             Group::Merged => format!("Every commit is in {base}."),
@@ -99,6 +190,7 @@ impl Candidate {
             Group::Gone => format!("Its branch on the remote was deleted, but {} of its {} changes never reached {base}{lost}.", self.unmerged, self.commits),
             Group::Stale if self.unmerged == 0 => format!("No commits for a long time; its changes are in {base}."),
             Group::Stale => format!("No commits for a long time. {} change{} not in {base}{lost}.", self.unmerged, if self.unmerged == 1 { " is" } else { "s are" }),
+            Group::Worktree => String::new(),
         }
     }
 }
@@ -168,6 +260,55 @@ pub fn preview(repo: &Repo, base: &str, tip: &str) -> Result<Preview> {
     Ok(Preview { commits, files, merged })
 }
 
+/// "a, b, c and 3 more".
+fn shorten(items: &[&str]) -> String {
+    let shown: Vec<&str> = items.iter().take(3).copied().collect();
+    let more = items.len().saturating_sub(3);
+    if more > 0 { format!("{} and {more} more", shown.join(", ")) } else { shown.join(", ") }
+}
+
+/// The worktrees other than this one and the main one, by the branch checked out.
+fn other_worktrees(repo: &Repo) -> (std::collections::HashMap<String, Worktree>, HashSet<String>) {
+    let here = crate::platform::canonical(&repo.workdir);
+    let out = repo.run(&["worktree", "list", "--porcelain"]).unwrap_or_default();
+    let (mut map, mut never) = (std::collections::HashMap::new(), HashSet::new());
+    for (i, block) in out.split("\n\n").enumerate() {
+        let mut path = None;
+        let (mut branch, mut locked, mut prunable) = (None, None, false);
+        for l in block.lines() {
+            if let Some(p) = l.strip_prefix("worktree ") {
+                path = Some(std::path::PathBuf::from(p));
+            } else if let Some(b) = l.strip_prefix("branch refs/heads/") {
+                branch = Some(b.to_string());
+            } else if l == "locked" {
+                locked = Some(String::new());
+            } else if let Some(r) = l.strip_prefix("locked ") {
+                locked = Some(r.to_string());
+            } else if l.starts_with("prunable") {
+                prunable = true;
+            }
+        }
+        let (Some(path), Some(branch)) = (path, branch) else { continue };
+        // the main worktree (listed first) and this one are never removed
+        if i == 0 || crate::platform::canonical(&path) == here {
+            never.insert(branch);
+            continue;
+        }
+        let missing = prunable || !path.exists();
+        let (dirty, ignored) = if missing {
+            (0, vec![])
+        } else {
+            let st = Repo::open(&path).and_then(|r| r.run(&["status", "--porcelain", "--ignored"])).unwrap_or_default();
+            let dirty = st.lines().filter(|l| !l.starts_with("!! ")).count();
+            // (ignored folders come as one entry: "node_modules/")
+            let ignored = st.lines().filter_map(|l| l.strip_prefix("!! ")).map(|p| p.trim_matches('"').to_string()).collect();
+            (dirty, ignored)
+        };
+        map.insert(branch, Worktree { path, missing, locked, dirty, ignored });
+    }
+    (map, never)
+}
+
 /// Branch names that are never offered (long-lived ones).
 pub fn protected(name: &str) -> bool {
     matches!(name, "main" | "master" | "develop" | "development" | "dev" | "trunk" | "staging" | "production")
@@ -183,9 +324,9 @@ pub fn candidates(repo: &Repo, base: &str, stale_days: i64, now: i64) -> Result<
     check_rev(base)?;
     repo.run(&["rev-parse", "--verify", "--quiet", &format!("{base}^{{commit}}")]).map_err(|_| crate::Error(format!("no branch {base}")))?;
     let current = repo.run(&["symbolic-ref", "-q", "--short", "HEAD"]).map(|s| s.trim().to_string()).unwrap_or_default();
-    // branches checked out in any worktree (this one included)
-    let in_worktrees: HashSet<String> =
-        repo.run(&["worktree", "list", "--porcelain"]).unwrap_or_default().lines().filter_map(|l| l.strip_prefix("branch refs/heads/")).map(str::to_string).collect();
+    // branches checked out in other worktrees (offered with them), and in
+    // the main / this one (never)
+    let (worktrees, never) = other_worktrees(repo);
     let out = repo.run(&["for-each-ref", "--format=%(refname:short)%00%(objectname)%00%(upstream:short)%00%(upstream:track)%00%(committerdate:unix)%00%(authorname)%00%(subject)", "refs/heads"])?;
     let mut list = vec![];
     for line in out.lines() {
@@ -194,7 +335,7 @@ pub fn candidates(repo: &Repo, base: &str, stale_days: i64, now: i64) -> Result<
             continue;
         }
         let (name, tip, upstream, track) = (f[0], f[1], f[2], f[3]);
-        if name == base || name == current || protected(name) || in_worktrees.contains(name) || name.starts_with('-') {
+        if name == base || name == current || protected(name) || never.contains(name) || name.starts_with('-') {
             continue;
         }
         let time: i64 = f[4].parse().unwrap_or(0);
@@ -220,11 +361,13 @@ pub fn candidates(repo: &Repo, base: &str, stale_days: i64, now: i64) -> Result<
         // (and only when some of its changes aren't in the base: a squash-
         // merged branch's own commits are on no remote, but nothing is lost)
         let unpushed = if unmerged == 0 { 0 } else { repo.run(&["rev-list", "--count", tip, "--not", "--remotes", base]).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0) };
+        let worktree = worktrees.get(name).cloned();
+        // (and its worktree removable, with nothing ignored but rebuildable folders)
         let safe = match group {
             Group::Merged => true,
             Group::Gone => unmerged == 0,
-            Group::Stale => false,
-        };
+            Group::Stale | Group::Worktree => false,
+        } && worktree.as_ref().is_none_or(|w| w.removable() && w.precious().is_empty());
         list.push(Candidate {
             name: name.to_string(),
             group,
@@ -237,9 +380,10 @@ pub fn candidates(repo: &Repo, base: &str, stale_days: i64, now: i64) -> Result<
             unmerged,
             unpushed,
             safe,
+            worktree,
         });
     }
-    list.sort_by(|a, b| a.group.cmp(&b.group).then(b.time.cmp(&a.time)));
+    list.sort_by(|a, b| a.section().cmp(&b.section()).then(b.time.cmp(&a.time)));
     Ok(list)
 }
 
@@ -255,7 +399,8 @@ pub fn plan_id(base: &str, list: &[Candidate]) -> String {
         }
     };
     eat(base);
-    let mut items: Vec<String> = list.iter().map(|c| format!("{}={}", c.name, c.tip)).collect();
+    // (with each worktree's state: a change there invalidates the plan too)
+    let mut items: Vec<String> = list.iter().map(|c| format!("{}={}{}", c.name, c.tip, c.worktree.as_ref().map(Worktree::state).unwrap_or_default())).collect();
     items.sort();
     for i in &items {
         eat(i);
@@ -280,8 +425,8 @@ pub fn report_markdown(base: &str, list: &[Candidate], has_note: &dyn Fn(&str) -
     }
     let safe = list.iter().filter(|c| c.safe).count();
     let mut s = format!("## Branch cleanup against `{base}`\n\n{} branch{} could go; **{safe} without losing anything** (✅). Nothing is deleted until you confirm.\n", list.len(), if list.len() == 1 { "" } else { "es" });
-    for g in [Group::Merged, Group::Gone, Group::Stale] {
-        let rows: Vec<&Candidate> = list.iter().filter(|c| c.group == g).collect();
+    for g in [Group::Merged, Group::Gone, Group::Stale, Group::Worktree] {
+        let rows: Vec<&Candidate> = list.iter().filter(|c| c.section() == g).collect();
         if rows.is_empty() {
             continue;
         }
@@ -289,10 +434,11 @@ pub fn report_markdown(base: &str, list: &[Candidate], has_note: &dyn Fn(&str) -
             Group::Merged => "every commit is already in the base",
             Group::Gone => "the branch on the remote was deleted (often a squash-merged PR)",
             Group::Stale => "no commits for a long time, not merged",
+            Group::Worktree => "checked out in another worktree, which is removed with it (only if clean)",
         };
         s += &format!("\n### {} · {} — {why}\n\n| | Branch | Last commit | Why |\n|---|---|---|---|\n", g.label(), rows.len());
         for c in rows {
-            let mark = if c.safe { "✅" } else if c.unpushed > 0 { "🔴" } else { "⚠️" };
+            let mark = if !c.selectable() { "⛔" } else if c.safe { "✅" } else if c.unpushed > 0 || c.worktree.as_ref().is_some_and(|w| !w.precious().is_empty()) { "🔴" } else { "⚠️" };
             let mut why = c.reasons(base);
             if has_note(&c.name) {
                 why.push("has a note (kept as detached)".into());
@@ -301,7 +447,7 @@ pub fn report_markdown(base: &str, list: &[Candidate], has_note: &dyn Fn(&str) -
             s += &format!("| {mark} | `{}` | {} · {} · {} | {} |\n", c.name, subj, c.author.replace('|', ""), ago(c.time), why.join(", "));
         }
     }
-    s += &format!("\n✅ nothing lost · ⚠️ has changes not in `{base}` · 🔴 has commits on no remote\n\nPlan `{plan}`: to delete, pass these branch names and this plan id after the user confirms.");
+    s += &format!("\n✅ nothing lost · ⚠️ has changes not in `{base}` · 🔴 commits on no remote, or ignored files deleted for good · ⛔ its worktree can't be removed (uncommitted changes or locked)\n\nPlan `{plan}`: to delete, pass these branch names and this plan id after the user confirms (and remove_worktrees for branches in a worktree).");
     s
 }
 
@@ -310,6 +456,9 @@ pub fn report_markdown(base: &str, list: &[Candidate], has_note: &dyn Fn(&str) -
 pub struct Deleted {
     pub local: Vec<String>,
     pub remote: Vec<String>,
+    /// Worktree folders removed, and the ignored files that went with them.
+    pub worktrees: Vec<String>,
+    pub ignored_deleted: Vec<String>,
     /// (branch, why) that couldn't be deleted.
     pub failed: Vec<(String, String)>,
 }
@@ -319,6 +468,9 @@ impl Deleted {
         let mut s = format!("deleted {} branch{}", self.local.len(), if self.local.len() == 1 { "" } else { "es" });
         if !self.remote.is_empty() {
             s += &format!(" and {} on the remote", self.remote.len());
+        }
+        if !self.worktrees.is_empty() {
+            s += &format!(", removed {} worktree{}", self.worktrees.len(), if self.worktrees.len() == 1 { "" } else { "s" });
         }
         if !self.failed.is_empty() {
             s += &format!("; {} failed: {}", self.failed.len(), self.failed.iter().map(|(b, e)| format!("{b} ({e})")).collect::<Vec<_>>().join(", "));
@@ -332,7 +484,11 @@ impl Repo {
     /// their branches on the remote. Only branches that are candidates now
     /// are deleted; with `plan`, nothing is unless the candidates are still
     /// exactly what that plan id was made from.
-    pub fn delete_branches(&self, base: &str, names: &[String], remote: bool, stale_days: i64, now: i64, plan: Option<&str>) -> Result<Deleted> {
+    /// Branches in another worktree go only with `remove_worktrees`: the
+    /// worktree is removed first (`git worktree remove`, which refuses
+    /// uncommitted or untracked files), and the branch only if that worked.
+    #[allow(clippy::too_many_arguments)]
+    pub fn delete_branches(&self, base: &str, names: &[String], remote: bool, remove_worktrees: bool, stale_days: i64, now: i64, plan: Option<&str>) -> Result<Deleted> {
         let list = candidates(self, base, stale_days, now)?;
         if let Some(p) = plan
             && plan_id(base, &list) != p
@@ -342,9 +498,27 @@ impl Repo {
         let mut done = Deleted::default();
         for name in names {
             let Some(c) = list.iter().find(|c| &c.name == name) else {
-                done.failed.push((name.clone(), "not a cleanup candidate (current, protected, in a worktree, recent or unknown)".into()));
+                done.failed.push((name.clone(), "not a cleanup candidate (current, protected, in the main worktree, recent or unknown)".into()));
                 continue;
             };
+            if let Some(w) = &c.worktree {
+                let path = w.path.to_string_lossy().into_owned();
+                if !remove_worktrees {
+                    done.failed.push((name.clone(), format!("checked out in the worktree {path} (pass remove_worktrees to remove it too)")));
+                    continue;
+                }
+                if !w.removable() {
+                    done.failed.push((name.clone(), format!("its worktree {path} has uncommitted changes or is locked")));
+                    continue;
+                }
+                let removed = if w.missing { self.run(&["worktree", "prune"]) } else { self.run(&["worktree", "remove", "--", &path]) };
+                if let Err(e) = removed {
+                    done.failed.push((name.clone(), format!("couldn't remove its worktree {path}: {}", e.0)));
+                    continue;
+                }
+                done.worktrees.push(path.clone());
+                done.ignored_deleted.extend(w.ignored.iter().map(|f| format!("{path}/{f}")));
+            }
             // Only the ref, and only if it's still where it was checked: its
             // config (upstream) stays, so an undo brings it back as it was.
             // (`git branch -D` would drop the upstream too.)
@@ -440,13 +614,76 @@ mod tests {
 
         // a stale plan is refused; the right one deletes; non-candidates aren't touched
         let plan = plan_id("develop", &list);
-        assert!(r.delete_branches("develop", &["feat/merged".into()], false, 90, now, Some("000000000000")).is_err());
-        let done = r.delete_branches("develop", &["feat/merged".into(), "feat/squashed".into(), "feat/recent".into(), "main".into()], false, 90, now, Some(&plan)).unwrap();
+        assert!(r.delete_branches("develop", &["feat/merged".into()], false, false, 90, now, Some("000000000000")).is_err());
+        let done = r.delete_branches("develop", &["feat/merged".into(), "feat/squashed".into(), "feat/recent".into(), "main".into()], false, false, 90, now, Some(&plan)).unwrap();
         assert_eq!(done.local, ["feat/merged", "feat/squashed"]);
         assert_eq!(done.failed.iter().map(|f| f.0.as_str()).collect::<Vec<_>>(), ["feat/recent", "main"]);
         assert!(g(&["branch", "--list", "feat/merged"]).is_empty());
         assert!(!g(&["branch", "--list", "feat/recent"]).is_empty());
         // its upstream setting stays, so restoring the ref (undo) restores the branch as it was
         assert_eq!(g(&["config", "branch.feat/squashed.merge"]), "refs/heads/feat/squashed");
+    }
+
+    #[test]
+    fn branches_in_other_worktrees_go_with_their_worktree_only_when_safe() {
+        let root = std::env::temp_dir().join(format!("margin-cleanup-wt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let d = root.join("main");
+        std::fs::create_dir_all(&d).unwrap();
+        let g = |args: &[&str]| {
+            let o = std::process::Command::new("git").arg("-C").arg(&d).args(["-c", "init.defaultBranch=main", "-c", "commit.gpgsign=false"]).args(args).output().unwrap();
+            assert!(o.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&o.stderr));
+            String::from_utf8_lossy(&o.stdout).trim().to_string()
+        };
+        g(&["init", "-q"]);
+        g(&["config", "user.name", "Mina"]);
+        g(&["config", "user.email", "m@e.com"]);
+        g(&["config", "core.autocrlf", "false"]);
+        std::fs::write(d.join(".gitignore"), ".env\nnode_modules/\n").unwrap();
+        std::fs::write(d.join("a"), "a").unwrap();
+        g(&["add", "."]);
+        g(&["commit", "-qm", "init"]);
+        g(&["switch", "-qc", "develop"]);
+        // merged branches, each in its own worktree, in different states
+        for n in ["clean", "env", "modules", "dirty", "locked", "gone-folder"] {
+            g(&["branch", &format!("feat/{n}")]);
+            g(&["worktree", "add", "-q", root.join(format!("wt-{n}")).to_str().unwrap(), &format!("feat/{n}")]);
+        }
+        std::fs::write(root.join("wt-env/.env"), "SECRET=1").unwrap();
+        std::fs::create_dir_all(root.join("wt-modules/node_modules/x")).unwrap();
+        std::fs::write(root.join("wt-modules/node_modules/x/i.js"), "x").unwrap();
+        std::fs::write(root.join("wt-dirty/new.txt"), "work").unwrap();
+        g(&["worktree", "lock", root.join("wt-locked").to_str().unwrap(), "--reason", "on a USB disk"]);
+        std::fs::remove_dir_all(root.join("wt-gone-folder")).unwrap();
+
+        let r = Repo::open(&d).unwrap();
+        let now = crate::time_now();
+        let list = candidates(&r, "develop", 90, now).unwrap();
+        let get = |n: &str| list.iter().find(|c| c.name == format!("feat/{n}")).unwrap();
+        assert!(list.iter().all(|c| c.section() == Group::Worktree && c.group == Group::Merged));
+        // ticked by default: clean, only rebuildable ignored files, folder gone
+        assert!(get("clean").safe && get("modules").safe && get("gone-folder").safe);
+        // a .env would be lost for good: offered, not ticked
+        assert!(!get("env").safe && get("env").selectable());
+        assert_eq!(get("env").worktree.as_ref().unwrap().precious(), [".env"]);
+        assert!(get("env").reasons("develop").iter().any(|r| r == "ignored files deleted for good: .env"));
+        // git won't remove these: can't even be ticked
+        assert!(!get("dirty").selectable() && !get("locked").selectable());
+        assert!(get("locked").reasons("develop").iter().any(|r| r == "worktree locked: on a USB disk"));
+
+        // not without remove_worktrees; then the clean ones go, the dirty one is refused
+        let names: Vec<String> = ["clean", "env", "modules", "dirty", "gone-folder"].iter().map(|n| format!("feat/{n}")).collect();
+        let none = r.delete_branches("develop", &names, false, false, 90, now, None).unwrap();
+        assert!(none.local.is_empty() && none.failed.len() == 5);
+        let done = r.delete_branches("develop", &names, false, true, 90, now, None).unwrap();
+        let mut local = done.local.clone();
+        local.sort();
+        assert_eq!(local, ["feat/clean", "feat/env", "feat/gone-folder", "feat/modules"]);
+        assert_eq!(done.failed.iter().map(|f| f.0.as_str()).collect::<Vec<_>>(), ["feat/dirty"]);
+        assert!(!root.join("wt-clean").exists() && !root.join("wt-env").exists());
+        assert!(root.join("wt-dirty/new.txt").exists());
+        assert!(done.ignored_deleted.iter().any(|f| f.ends_with("/.env")));
+        assert!(g(&["worktree", "list"]).lines().all(|l| !l.contains("wt-gone-folder")));
     }
 }
