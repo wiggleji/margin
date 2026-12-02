@@ -73,8 +73,8 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, tasks_enabled: bool, my_tasks: Optio
         let n_local = snap.refs.iter().filter(|r| r.kind == RefKind::Local).count();
         let local: Vec<&RefInfo> = snap.refs.iter().filter(|r| r.kind == RefKind::Local && matches(&r.name)).collect();
         let title = if filtering { format!("BRANCHES ({} of {n_local})", local.len()) } else { format!("BRANCHES ({n_local})") };
-        let cleanup_tip = "Find branches you can delete: merged, gone on the remote, or old. Shows the list first; nothing is deleted until you confirm.";
-        let (_, cleanup) = section_b(ui, &title, "branches", true, filtering, (n_local > 1).then_some(("Clean up…", cleanup_tip)), |ui| {
+        let cleanup_tip = "Clean up branches…\nFind branches you can delete: merged, gone on the remote, or old. Shows the list first; nothing is deleted until you confirm.";
+        let (_, cleanup) = section_b(ui, &title, "branches", true, filtering, (n_local > 1).then_some((crate::widgets::Glyph::Broom, cleanup_tip)), |ui| {
             if filtering {
                 // matches as a flat list with full names (no folders to open)
                 if local.is_empty() {
@@ -493,7 +493,8 @@ fn triangle(ui: &mut Ui, open: bool) {
     ui.painter().add(egui::Shape::convex_polygon(pts, theme::TEXT_DIM(), egui::Stroke::NONE));
     // Match the inner padding of the selectable branch labels so group
     // names, headings and branch names share one left edge.
-    ui.add_space((ui.spacing().button_padding.x - ui.spacing().item_spacing.x).max(0.0) + 3.0);
+    // (nothing more: the label follows item_spacing.x after the triangle,
+    // where branch names start after the dot column)
 }
 
 /// A prefix group ("feature/  12") with an eye for all its branches:
@@ -548,7 +549,7 @@ fn section_f(ui: &mut Ui, title: &str, id: &str, default_open: bool, force: bool
 
 /// A section with a small button at the right end of its heading
 /// (`(label, tooltip)`); returns (open, button clicked).
-fn section_b(ui: &mut Ui, title: &str, id: &str, default_open: bool, force: bool, button: Option<(&str, &str)>, body: impl FnOnce(&mut Ui)) -> (bool, bool) {
+fn section_b(ui: &mut Ui, title: &str, id: &str, default_open: bool, force: bool, button: Option<(crate::widgets::Glyph, &str)>, body: impl FnOnce(&mut Ui)) -> (bool, bool) {
     let hidden: Vec<String> = ui.data(|d| d.get_temp(egui::Id::unique("sidebar-hidden"))).unwrap_or_default();
     if hidden.contains(&crate::view::section_id(id)) {
         return (false, false);
@@ -559,13 +560,18 @@ fn section_b(ui: &mut Ui, title: &str, id: &str, default_open: bool, force: bool
     });
     // (placed after the heading, so it's on top and takes its own clicks)
     let mut clicked = false;
-    if let Some((label, tip)) = button {
-        let font = egui::TextStyle::Small.resolve(ui.style());
-        let w = ui.fonts_mut(|f| f.layout_no_wrap(label.to_string(), font.clone(), egui::Color32::WHITE).size().x) + ui.spacing().button_padding.x * 2.0 + 6.0;
+    if let Some((glyph, tip)) = button {
+        // an icon button at the right of the heading (tooltip says what it does)
         let h = ui.cursor().top() - top;
-        let r = egui::Rect::from_min_size(egui::pos2(ui.max_rect().right() - w - 2.0, top + (h - 18.0).max(0.0) / 2.0), egui::vec2(w, 18.0_f32.min(h)));
-        let resp = ui.put(r, egui::Button::new(RichText::new(label).small()).small()).on_hover_text(tip);
-        clicked = resp.clicked();
+        let s = 22.0_f32.min(h.max(16.0));
+        let r = egui::Rect::from_min_size(egui::pos2(ui.max_rect().right() - s - 2.0, top + (h - s).max(0.0) / 2.0), egui::vec2(s, s));
+        let resp = ui.interact(r, egui::Id::unique(("section-button", id)), egui::Sense::click());
+        let hot = resp.hovered();
+        if hot {
+            ui.painter().rect_filled(r, 5.0, theme::HOVER());
+        }
+        crate::widgets::paint_glyph(ui.painter(), glyph, r, if hot { theme::TEXT() } else { theme::TEXT_DIM() });
+        clicked = resp.on_hover_text(tip).clicked();
     }
     if open || force {
         body(ui);
@@ -1002,7 +1008,7 @@ fn worktree_row(ui: &mut Ui, rv: &RepoView, w: &crate::jobs::WorktreeInfo, isz: 
             item(ui, "Open in tab", Action::OpenRepo(path.clone()));
         }
         if !prunable {
-            item(ui, "Reveal in Finder", Action::OpenPath { path: path.clone(), terminal: false });
+            item(ui, crate::platform::REVEAL_LABEL, Action::OpenPath { path: path.clone(), terminal: false });
             item(ui, "Open in Terminal", Action::OpenPath { path: path.clone(), terminal: true });
         }
         item(ui, "Copy path", Action::Copy(path.display().to_string()));

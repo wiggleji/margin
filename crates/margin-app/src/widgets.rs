@@ -122,6 +122,10 @@ pub enum Glyph {
     /// Diff layouts: three full lines / two columns of lines.
     Inline,
     SideBySide,
+    /// Visible whitespace: dots over a space bracket (ignore whitespace).
+    Whitespace,
+    /// A broom (clean up branches).
+    Broom,
     /// Focus mode: corner brackets out (off) / in (on).
     Focus { on: bool },
     ArrowUp,
@@ -210,6 +214,22 @@ pub fn paint_glyph(p: &egui::Painter, glyph: Glyph, rect: Rect, c: Color32) {
                 }
             }
         }
+        Glyph::Whitespace => {
+            let y = m.y + 2.0;
+            p.add(egui::Shape::line(vec![pos2(m.x - 6.0, y), pos2(m.x - 6.0, y + 3.0), pos2(m.x + 6.0, y + 3.0), pos2(m.x + 6.0, y)], st));
+            for dx in [-4.0, 0.0, 4.0] {
+                p.circle_filled(pos2(m.x + dx, m.y - 3.0), 1.2, c);
+            }
+        }
+        Glyph::Broom => {
+            // handle, then the head (a trapezoid) with bristles
+            p.line_segment([m + vec2(4.5, -6.5), m + vec2(0.8, -0.5)], st);
+            let head = vec![m + vec2(-3.5, -0.5), m + vec2(4.0, -0.5), m + vec2(5.5, 6.0), m + vec2(-5.5, 6.0)];
+            p.add(egui::Shape::closed_line(head, st));
+            for dx in [-2.0, 0.6] {
+                p.line_segment([m + vec2(dx, 2.0), m + vec2(dx - 0.6, 6.0)], Stroke::new(1.0, c));
+            }
+        }
         Glyph::Focus { on } => {
             let b = Rect::from_center_size(m, vec2(12.0, 10.0));
             let l = 3.5;
@@ -234,12 +254,10 @@ pub fn paint_glyph(p: &egui::Painter, glyph: Glyph, rect: Rect, c: Color32) {
     }
 }
 
-/// An on/off chip in the segmented style (filled when on).
-pub fn toggle_chip(ui: &mut Ui, on: bool, text: &str) -> egui::Response {
-    let font = egui::TextStyle::Button.resolve(ui.style());
-    let g = ui.painter().layout_no_wrap(text.to_string(), font, theme::TEXT());
+/// An on/off icon button in the segmented style (filled when on).
+pub fn toggle_icon(ui: &mut Ui, on: bool, glyph: Glyph, tip: &str) -> egui::Response {
     let h = ui.spacing().interact_size.y + 2.0;
-    let (rect, resp) = ui.allocate_exact_size(vec2(g.size().x + 20.0, h), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(h + 6.0, h), Sense::click());
     let p = ui.painter();
     p.rect_filled(rect, 7.0, theme::BG_DARK());
     p.rect_stroke(rect, 7.0, Stroke::new(1.0, theme::HOVER()), egui::StrokeKind::Inside);
@@ -250,9 +268,8 @@ pub fn toggle_chip(ui: &mut Ui, on: bool, text: &str) -> egui::Response {
         p.rect_filled(inner, 5.0, theme::HOVER());
     }
     let color = if on || resp.hovered() { theme::TEXT() } else { theme::TEXT_DIM() };
-    let g = p.layout_no_wrap(text.to_string(), egui::TextStyle::Button.resolve(ui.style()), color);
-    p.galley(pos2(rect.center().x - g.size().x / 2.0, rect.center().y - g.size().y / 2.0), g, color);
-    resp
+    paint_glyph(p, glyph, inner, color);
+    resp.on_hover_text(tip)
 }
 
 /// Resizable panels keep their size across restarts: the sizes from

@@ -165,7 +165,7 @@ fn repository(app: &MarginApp, v: &mut Vec<Command>) {
     v.push(c(Group::Remote, "Toggle auto-fetch", "", "background fetch interval", vec![], act(|_| vec![Action::ToggleAutoFetch])));
     v.push(c(Group::Repository, "Refresh", &format!("{CMD}R"), "reload status", vec![], act(|_| vec![Action::Refresh])));
     let p = path.clone();
-    v.push(c(Group::Repository, "Reveal in Finder", "", "open folder explorer", vec![], act(move |_| vec![Action::OpenPath { path: p.clone(), terminal: false }])));
+    v.push(c(Group::Repository, crate::platform::REVEAL_LABEL, "", "open folder explorer finder reveal show", vec![], act(move |_| vec![Action::OpenPath { path: p.clone(), terminal: false }])));
     let p = path.clone();
     v.push(c(Group::Repository, "Open in Terminal", "", "shell console", vec![], act(move |_| vec![Action::OpenPath { path: p.clone(), terminal: true }])));
     let p = path.display().to_string();

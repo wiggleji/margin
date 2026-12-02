@@ -6,6 +6,15 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// What showing a folder in the system's file browser is called here.
+pub const REVEAL_LABEL: &str = if cfg!(target_os = "macos") {
+    "Reveal in Finder"
+} else if cfg!(windows) {
+    "Show in Explorer"
+} else {
+    "Show in file manager"
+};
+
 /// Show `path` in Finder / File Explorer / the file manager.
 pub fn reveal(path: &Path) -> io::Result<()> {
     let program = if cfg!(target_os = "macos") {

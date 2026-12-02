@@ -49,6 +49,10 @@ pub enum Section {
     Staged,
 }
 
+/// Extra width inside the small row buttons (Stage, Discard, Stage all…)
+/// beyond egui's button padding, so their words don't touch the edges.
+const ROW_BTN_PAD: f32 = 14.0;
+
 /// Id of the card for a new comment (not on GitHub yet).
 pub const DRAFT: &str = "draft";
 
@@ -338,7 +342,7 @@ fn diff_bar(ui: &mut Ui, n: usize, added: usize, removed: usize, collapsed_all: 
         // controls on the right; the title fills the space between (no shifting)
         let right = ui.available_width();
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            use crate::widgets::{Glyph, Seg, icon_button, segmented, toggle_chip};
+            use crate::widgets::{Glyph, Seg, icon_button, segmented};
             let key = if cfg!(target_os = "macos") { "⌘⇧↩" } else { "Ctrl+Shift+Enter" };
             let tip = if focused { format!("Show the branches and history again ({key})") } else { format!("Focus on the diff: hide the branches and history ({key})") };
             if icon_button(ui, Glyph::Focus { on: focused }, &tip).clicked() {
@@ -353,10 +357,12 @@ fn diff_bar(ui: &mut Ui, n: usize, added: usize, removed: usize, collapsed_all: 
             ui.add_space(4.0);
             // (while finding, the find box's own ↑↓ take the room)
             if !find.open {
-                if toggle_chip(ui, prefs.ignore_ws, if narrow { "Ignore ws" } else { "Ignore whitespace" })
-                    .on_hover_text("Hide changes that only touch spaces, tabs or indentation (git diff -w)")
-                    .clicked()
-                {
+                let ws_tip = if prefs.ignore_ws {
+                    "Ignore whitespace: on\nChanges that only touch spaces, tabs or indentation are hidden (git diff -w). Click to show them."
+                } else {
+                    "Ignore whitespace: off\nClick to hide changes that only touch spaces, tabs or indentation (git diff -w)."
+                };
+                if crate::widgets::toggle_icon(ui, prefs.ignore_ws, Glyph::Whitespace, ws_tip).clicked() {
                     out.ws = Some(!prefs.ignore_ws);
                 }
                 ui.add_space(4.0);
@@ -1144,7 +1150,7 @@ impl DiffView {
                     let small = FontId::proportional(font.size - 1.0);
                     // A small button drawn at `x` in this row; returns (clicked, its width).
                     let button = |ui: &mut Ui, x: f32, rect: Rect, text: &str| {
-                        let pad = ui.spacing().button_padding.x * 2.0 + 6.0;
+                        let pad = ui.spacing().button_padding.x * 2.0 + ROW_BTN_PAD;
                         let bw = ui.fonts_mut(|f| f.layout_no_wrap(text.to_string(), small.clone(), Color32::WHITE).size().x) + pad;
                         let r = Rect::from_min_size(pos2(x, rect.center().y - (row_h - 4.0) / 2.0), vec2(bw, row_h - 4.0));
                         let clicked = row_button(ui, r, base_id.with(("row-btn", i, text)), text, &small).clicked();
@@ -1181,13 +1187,20 @@ impl DiffView {
                         Row::File(fi) => {
                             let f = &self.files[fi];
                             let sec = self.sections.get(fi).copied().unwrap_or(Section::Commit);
-                            p.rect_filled(rect, 0.0, theme::BG_DARK());
+                            // the header opens and closes the file: it lights up under
+                            // the pointer like the branch and commit rows
+                            let hot = resp.hovered();
+                            p.rect_filled(rect, 0.0, if hot { theme::HOVER() } else { theme::BG_DARK() });
+                            if hot {
+                                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                            }
                             // thin divider from the file row above (collapsed files stack)
                             if matches!(self.rows.get(i.wrapping_sub(1)), Some(Row::File(_))) {
                                 p.line_segment([rect.left_top(), rect.right_top()], Stroke::new(1.0, ui.visuals().panel_fill));
                             }
                             let open = open[fi];
-                            tri(&p, pos2(rect.left() + 10.0, rect.center().y), open, theme::TEXT_DIM());
+                            // open: ▾ in the text colour; closed: ▸ dimmed
+                            tri(&p, pos2(rect.left() + 10.0, rect.center().y), open, if open || hot { theme::TEXT() } else { theme::TEXT_DIM() });
                             // An icon for what happened to the file (named on hover),
                             // except the usual case, modified, which needs none.
                             use crate::icons::Icon;
@@ -1215,7 +1228,7 @@ impl DiffView {
                                 Section::Unstaged => &["Discard", "Stage"],
                                 _ => &[],
                             };
-                            let btn_pad = ui.spacing().button_padding.x * 2.0 + 6.0;
+                            let btn_pad = ui.spacing().button_padding.x * 2.0 + ROW_BTN_PAD;
                             let buttons_w: f32 = row_buttons.iter().map(|l| ui.fonts_mut(|f| f.layout_no_wrap(l.to_string(), small.clone(), Color32::WHITE).size().x) + btn_pad + 6.0).sum();
                             let count_cells: usize = [(f.added, 1), (f.removed, 1)].iter().filter(|(n, _)| *n > 0).map(|(n, _)| n.to_string().len() + 2).sum();
                             let avail = rect.right() - 6.0 - buttons_w - count_cells as f32 * char_w - 18.0 - x;
@@ -1270,7 +1283,7 @@ impl DiffView {
                                 let labels = row_buttons;
                                 let mut bx = rect.right() - 6.0;
                                 for &l in labels.iter().rev() {
-                                    let pad = ui.spacing().button_padding.x * 2.0 + 6.0;
+                                    let pad = ui.spacing().button_padding.x * 2.0 + ROW_BTN_PAD;
                                     let bw = ui.fonts_mut(|f| f.layout_no_wrap(l.to_string(), small.clone(), Color32::WHITE).size().x) + pad;
                                     bx -= bw;
                                     if button(ui, bx, rect, l).0 {
@@ -1386,7 +1399,7 @@ impl DiffView {
                                 _ => vec![],
                             };
                             for (op, text, tip) in &ops {
-                                let pad = ui.spacing().button_padding.x * 2.0 + 6.0;
+                                let pad = ui.spacing().button_padding.x * 2.0 + ROW_BTN_PAD;
                                 let bw = ui.fonts_mut(|f| f.layout_no_wrap(text.to_string(), small.clone(), Color32::WHITE).size().x) + pad;
                                 let r = Rect::from_min_size(pos2(x, rect.top() + 2.0), vec2(bw, row_h - 4.0));
                                 let btn = row_button(ui, r, base_id.with(("hunk-btn", i, *op as u8)), text, &small).on_hover_text(*tip);

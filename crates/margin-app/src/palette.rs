@@ -536,12 +536,12 @@ fn keys(s: &str) -> Vec<String> {
     out
 }
 
-fn keycaps_width(ui: &egui::Ui, s: &str, font: &egui::FontId) -> f32 {
+pub fn keycaps_width(ui: &egui::Ui, s: &str, font: &egui::FontId) -> f32 {
     keys(s).iter().map(|k| ui.fonts_mut(|f| f.layout_no_wrap(k.clone(), font.clone(), theme::TEXT()).size().x) + 10.0 + 3.0).sum::<f32>() - 3.0
 }
 
 /// Draw a shortcut as key caps whose right edge is `right`; returns the left edge.
-fn keycaps_right(p: &egui::Painter, right: f32, y: f32, s: &str, font: &egui::FontId) -> f32 {
+pub fn keycaps_right(p: &egui::Painter, right: f32, y: f32, s: &str, font: &egui::FontId) -> f32 {
     let mut x = right;
     for k in keys(s).iter().rev() {
         let g = p.layout_no_wrap(k.clone(), font.clone(), theme::TEXT());

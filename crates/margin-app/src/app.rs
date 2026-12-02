@@ -3457,11 +3457,10 @@ impl MarginApp {
                     egui::Sides::new().show(
                         ui,
                         |ui| {
-                            let mut rt = egui::RichText::new(format!("{}{name}", if *active { "● " } else { "   " }));
-                            if *active {
-                                rt = rt.strong();
-                            }
-                            let r = ui.add(egui::Button::new(rt).frame(false));
+                            // (inside Sides the row starts 3 points left of the menu's buttons)
+                            ui.add_space(3.0);
+                            let r = ui.add(egui::Button::new(mark_atoms(name, None)).frame(false));
+                            mark_dot(ui, &r, *active);
                             if r.on_hover_text(path.display().to_string()).clicked() {
                                 switch = true;
                                 ui.close();
@@ -3484,32 +3483,32 @@ impl MarginApp {
                 }
                 for r in &recent {
                     let name = std::path::Path::new(r).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    if ui.button(format!("   {name}")).on_hover_text(r).clicked() {
+                    if ui.button(mark_atoms(&name, None)).on_hover_text(r).clicked() {
                         actions.push(Action::OpenRepo(PathBuf::from(r)));
                         ui.close();
                     }
                 }
                 ui.separator();
-                if ui.button("Repository settings…").on_hover_text("Tasks, notes sync and history for this repository").clicked() {
+                if ui.button(mark_atoms("Repository settings…", None)).on_hover_text("Tasks, notes sync and history for this repository").clicked() {
                     actions.push(Action::OpenRepoSettings);
                     ui.close();
                 }
                 ui.separator();
-                if ui.button("Open folder…").clicked() {
+                if ui.button(mark_atoms("Open folder…", None)).clicked() {
                     actions.push(Action::OpenFolderDialog);
                     ui.close();
                 }
                 let wd = rv.repo.workdir.clone();
-                if ui.button("Reveal in Finder").clicked() {
+                if ui.button(mark_atoms(crate::platform::REVEAL_LABEL, None)).clicked() {
                     actions.push(Action::OpenPath { path: wd.clone(), terminal: false });
                     ui.close();
                 }
-                if ui.button("Open in Terminal").clicked() {
+                if ui.button(mark_atoms("Open in Terminal", None)).clicked() {
                     actions.push(Action::OpenPath { path: wd, terminal: true });
                     ui.close();
                 }
                 ui.separator();
-                if ui.button("Close tab").clicked() {
+                if ui.button(mark_atoms("Close tab", None)).clicked() {
                     actions.push(Action::CloseRepo);
                     ui.close();
                 }
@@ -3530,11 +3529,11 @@ impl MarginApp {
                         branch_menu(ui, &tree, actions);
                     });
                     ui.separator();
-                    if ui.button("New branch…").clicked() {
+                    if ui.button(mark_atoms("New branch…", None)).clicked() {
                         actions.push(Action::NewBranchDialog { start: None, name: String::new() });
                         ui.close();
                     }
-                    if ui.button("More branch commands…").clicked() {
+                    if ui.button(mark_atoms("More branch commands…", None)).clicked() {
                         actions.push(Action::OpenPaletteWith("branch".into()));
                         ui.close();
                     }
@@ -3557,10 +3556,14 @@ impl MarginApp {
             let mod_key = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" };
             let can_back = rv.hist_pos > 0;
             let can_fwd = rv.hist_pos + 1 < rv.history.len();
-            if left.add_enabled(can_back, egui::Button::new(egui::RichText::new("‹").size(17.0))).on_hover_text(format!("Back ({mod_key}[)")).clicked() {
+            // square buttons, as tall as the menus beside them
+            let sq = egui::vec2(left.spacing().interact_size.y, left.spacing().interact_size.y);
+            let nav = |icon| egui::Button::image(crate::icons::image(left.ctx(), icon, isz, theme::TEXT())).image_tint_follows_text_color(true).min_size(sq);
+            let (back, fwd) = (nav(crate::icons::Icon::ChevronLeft), nav(crate::icons::Icon::ChevronRight));
+            if left.add_enabled(can_back, back).on_hover_text(format!("Back ({mod_key}[)")).clicked() {
                 actions.push(Action::NavBack);
             }
-            if left.add_enabled(can_fwd, egui::Button::new(egui::RichText::new("›").size(17.0))).on_hover_text(format!("Forward ({mod_key}])")).clicked() {
+            if left.add_enabled(can_fwd, fwd).on_hover_text(format!("Forward ({mod_key}])")).clicked() {
                 actions.push(Action::NavForward);
             }
             // View (macOS has it in the menu bar): panels and sidebar sections
@@ -3584,13 +3587,15 @@ impl MarginApp {
             // ---- right: pull / push with counts
             let mut right = bar(ui, right_to_left, row);
             let (ahead, behind) = rv.snap.as_ref().map(|s| (s.status.ahead, s.status.behind)).unwrap_or((0, 0));
+            let fetching = busy.as_deref() == Some("Fetch");
             right.add_enabled_ui(busy.is_none(), |ui| {
-                let push = if ahead > 0 { format!("Push ↑{ahead}") } else { "Push".into() };
-                if ui.button(push).on_hover_text("Push the current branch (sets upstream if missing)").clicked() {
+                let isz = ui.text_style_height(&egui::TextStyle::Body) - 1.0;
+                let push_tip = if ahead > 0 { format!("Push the current branch: {ahead} commit{} not on the remote yet (sets upstream if missing)", if ahead == 1 { "" } else { "s" }) } else { "Push the current branch (sets upstream if missing)".into() };
+                if count_button(ui, crate::icons::Icon::ArrowUp, "Push", ahead, false, isz).on_hover_text(push_tip).clicked() {
                     actions.push(Action::Push { force: false });
                 }
-                let pull = if behind > 0 { format!("Pull ↓{behind}") } else { "Pull".into() };
-                if ui.button(pull).on_hover_text("Pull (fetch + merge/rebase per your git config)").clicked() {
+                let pull_tip = if behind > 0 { format!("Pull {behind} commit{} from the remote (fetch + merge/rebase per your git config)", if behind == 1 { "" } else { "s" }) } else { "Pull (fetch + merge/rebase per your git config)".into() };
+                if count_button(ui, crate::icons::Icon::ArrowDown, "Pull", behind, true, isz).on_hover_text(pull_tip).clicked() {
                     actions.push(Action::Pull);
                 }
                 // Split button: [Fetch][▾]
@@ -3629,8 +3634,7 @@ impl MarginApp {
                     } else {
                         format!("Fetch all remotes (prune)\nLast fetched: {last} · auto-fetch off")
                     };
-                    let label = if auto { "Fetch ⟳" } else { "Fetch" };
-                    if ui.button(label).on_hover_text(tip).clicked() {
+                    if fetch_button(ui, auto, fetching, isz).on_hover_text(tip).clicked() {
                         actions.push(Action::Fetch);
                     }
                 });
@@ -3664,24 +3668,31 @@ impl MarginApp {
             let key = if cfg!(target_os = "macos") { "⌘P" } else { "Ctrl+P" };
             // (no room at all: no button; Ctrl+P and the menu still open it)
             let (palette_label, palette_w) = if avail >= 300.0 * k {
-                (format!("Commands   {key}"), 150.0 * k)
+                ("Commands", 150.0 * k)
             } else if avail >= 66.0 * k {
-                (key.to_string(), 58.0 * k)
+                ("", 58.0 * k)
             } else {
-                (String::new(), -8.0)
+                ("", -8.0)
             };
             let search_w = (avail - palette_w - 8.0).clamp(0.0, 320.0 * k);
             let center_w = palette_w + 8.0 + search_w;
             let x0 = (row.center().x - center_w / 2.0).min(right_start - gap - status_room - center_w).max(left_end + gap);
             let center_rect = egui::Rect::from_min_size(egui::pos2(x0, row.top()), egui::vec2(center_w, row.height()));
             let mut center = bar(ui, left_to_right, center_rect);
-            if palette_w > 0.0
-                && center
-                    .add_sized([palette_w, center.spacing().interact_size.y], egui::Button::new(palette_label))
-                    .on_hover_text(format!("Command palette: every git action ({key})"))
-                    .clicked()
-            {
-                actions.push(Action::OpenPalette);
+            if palette_w > 0.0 {
+                // "Commands" and the shortcut as key caps, like the palette's rows
+                let small = egui::TextStyle::Small.resolve(center.style());
+                let caps_w = crate::palette::keycaps_width(&center, key, &small);
+                let caps_id = egui::IdSalt::new("palette-keys");
+                let caps = egui::Atom::custom(caps_id, egui::vec2(caps_w, center.text_style_height(&egui::TextStyle::Body)));
+                let atoms = if palette_label.is_empty() { egui::Atoms::new(caps) } else { egui::Atoms::new((palette_label, caps)) };
+                let r = egui::Button::new(atoms).min_size(egui::vec2(palette_w, center.spacing().interact_size.y)).atom_ui(&mut center);
+                if let Some(cr) = r.rect(caps_id) {
+                    crate::palette::keycaps_right(center.painter(), cr.right(), cr.center().y, key, &small);
+                }
+                if r.response.on_hover_text(format!("Command palette: every git action ({key})")).clicked() {
+                    actions.push(Action::OpenPalette);
+                }
             }
             // the longest hint that fits the box (the filters are in its tooltip)
             let font = egui::TextStyle::Body.resolve(center.style());
@@ -4611,7 +4622,7 @@ impl MarginApp {
                 TaskSource::Github => "GitHub Issues",
             };
             let name = rv.repo.name();
-            setting(ui, "Each repository", "Each repository can use GitHub Issues, Jira, its own ticket link, or none: repo menu (top left) → Repository settings….", |ui| {
+            setting(ui, "Each repository", "Each repository can use GitHub Issues, Jira, its own ticket link, or none: repo menu (top left) → Repository settings…", |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(format!("{name} uses {src}."));
                     if ui.button("Repository settings…").clicked() {
@@ -5264,17 +5275,87 @@ fn branch_menu(ui: &mut egui::Ui, nodes: &[crate::branch_tree::Node<&margin_core
     for n in nodes {
         match n {
             crate::branch_tree::Node::Leaf { label, item: r } => {
-                let text = if r.is_head { format!("● {label}") } else { format!("   {label}") };
-                if ui.add_enabled(!r.is_head, egui::Button::new(text)).on_hover_text(&r.name).clicked() {
+                let resp = ui.add_enabled(!r.is_head, egui::Button::new(mark_atoms(label.as_str(), None)));
+                mark_dot(ui, &resp, r.is_head);
+                if resp.on_hover_text(&r.name).clicked() {
                     actions.push(Action::Checkout(r.name.clone()));
                     ui.close();
                 }
             }
             crate::branch_tree::Node::Group { label, children, count, .. } => {
                 let has_head = crate::branch_tree::any(children, &|r: &&margin_core::git::RefInfo| r.is_head);
-                let text = format!("{}{label}  ({count})", if has_head { "● " } else { "   " });
-                ui.menu_button(text, |ui| branch_menu(ui, children, actions));
+                let resp = ui.menu_button(mark_atoms(label.as_str(), Some(*count)), |ui| branch_menu(ui, children, actions)).response;
+                mark_dot(ui, &resp, has_head);
             }
         }
     }
+}
+
+/// Width of the mark column in menus (the ● of the current branch or tab):
+/// every row reserves it, so names start at one left edge.
+const MARK_W: f32 = 10.0;
+
+/// A menu row's content: the mark column, the text, and a dim count.
+fn mark_atoms(text: &str, count: Option<usize>) -> egui::Atoms<'static> {
+    let mut atoms = egui::Atoms::new((egui::Atom::custom(egui::IdSalt::new("menu-mark"), egui::vec2(MARK_W, 8.0)), text.to_string()));
+    if let Some(n) = count {
+        atoms.push_right(egui::RichText::new(n.to_string()).weak());
+    }
+    atoms
+}
+
+/// Paint the ● in a menu row's mark column (see `mark_atoms`).
+fn mark_dot(ui: &egui::Ui, resp: &egui::Response, on: bool) {
+    if on {
+        let c = egui::pos2(resp.rect.left() + ui.spacing().button_padding.x + MARK_W / 2.0, resp.rect.center().y);
+        ui.painter().circle_filled(c, 3.0, theme::TEXT_DIM());
+    }
+}
+
+/// A toolbar button with an icon, a word and, when `n` > 0, a count in a
+/// pill (orange when `hot`: commits waiting to come in).
+fn count_button(ui: &mut egui::Ui, icon: crate::icons::Icon, word: &str, n: u32, hot: bool, isz: f32) -> egui::Response {
+    let small = egui::TextStyle::Small.resolve(ui.style());
+    let count = n.to_string();
+    let tw = ui.fonts_mut(|f| f.layout_no_wrap(count.clone(), small.clone(), theme::TEXT()).size().x);
+    let pill_id = egui::IdSalt::new(("toolbar-count", word));
+    let mut atoms = egui::Atoms::new((crate::icons::image(ui.ctx(), icon, isz, theme::TEXT()), word));
+    if n > 0 {
+        atoms.push_right(egui::Atom::custom(pill_id, egui::vec2((tw + 10.0).max(isz + 2.0), isz)));
+    }
+    let r = egui::Button::new(atoms).image_tint_follows_text_color(true).atom_ui(ui);
+    if n > 0
+        && let Some(pr) = r.rect(pill_id)
+    {
+        let pill = egui::Rect::from_center_size(pr.center(), egui::vec2(pr.width(), (isz - 1.0).max(12.0)));
+        let (bg, fg) = if hot { (theme::ACCENT(), theme::BG_DARK()) } else { (theme::TEXT_DIM().gamma_multiply(0.3), theme::TEXT()) };
+        let p = ui.painter();
+        p.rect_filled(pill, pill.height() / 2.0, if ui.is_enabled() { bg } else { bg.gamma_multiply(0.5) });
+        p.text(pill.center(), egui::Align2::CENTER_CENTER, count, small, fg);
+    }
+    r.response
+}
+
+/// Fetch: the sync icon (turning while a fetch runs; a dot when auto-fetch
+/// is on) and the word, always the same width.
+fn fetch_button(ui: &mut egui::Ui, auto: bool, fetching: bool, isz: f32) -> egui::Response {
+    let icon_id = egui::IdSalt::new("toolbar-fetch-icon");
+    let r = egui::Button::new((egui::Atom::custom(icon_id, egui::vec2(isz, isz)), "Fetch")).atom_ui(ui);
+    if let Some(ir) = r.rect(icon_id) {
+        let tint = if ui.is_enabled() || fetching { theme::TEXT() } else { theme::TEXT_DIM() };
+        let tex = crate::icons::texture(ui.ctx(), crate::icons::Icon::Sync, isz);
+        let mut img = egui::Image::from_texture(tex).tint(tint);
+        if fetching {
+            let t = ui.input(|i| i.time) as f32;
+            img = img.rotate(t * std::f32::consts::TAU, egui::vec2(0.5, 0.5));
+            ui.ctx().request_repaint();
+        }
+        img.paint_at(ui, ir);
+        if auto {
+            let c = ir.right_top() + egui::vec2(-1.0, 2.0);
+            ui.painter().circle_filled(c, 3.2, ui.visuals().widgets.inactive.weak_bg_fill);
+            ui.painter().circle_filled(c, 2.2, theme::ADDED());
+        }
+    }
+    r.response
 }
