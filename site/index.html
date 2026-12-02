@@ -55,6 +55,7 @@ header>.wrap::before{top:var(--lt,44px)}
 .dl .hd span{color:var(--mute);font-size:14px}
 .dl .btn.main{justify-content:center;width:100%}
 .dl .small{margin:0}
+#hint{margin-top:-6px}
 .links{display:flex;gap:22px;margin-left:auto;flex-wrap:wrap;align-items:center}
 .links a{text-decoration:none;color:var(--mute);font-weight:500}
 .links a:hover{color:var(--ink)}
@@ -142,6 +143,7 @@ footer .legal{flex-basis:100%;font-size:13px}
     <div class="dl">
       <div class="hd"><img src="img/icon.png" alt=""><div><b>Margin</b><span id="meta">Version 0.15.1 · about 13 MB · free, MIT</span></div></div>
       <a class="btn main" id="dlbtn" href="https://github.com/wiggleji/margin/releases/latest">Download</a>
+      <p class="small" id="hint" hidden></p>
       <div class="inst">
         <div class="row" data-os="mac"><span>macOS</span><div class="cmd"><code>brew install --cask wiggleji/tap/margin</code><button class="copy">Copy</button></div></div>
         <div class="row" data-os="win"><span>Windows</span><div class="cmd"><code>winget install wiggleji.Margin</code><button class="copy">Copy</button></div></div>
@@ -266,7 +268,8 @@ footer .legal{flex-basis:100%;font-size:13px}
 <script>
 {
   const ua = (navigator.userAgentData && navigator.userAgentData.platform || navigator.platform || navigator.userAgent || '').toLowerCase();
-  const os = /mac|iphone|ipad/.test(ua) ? 'mac' : /win/.test(ua) ? 'win' : /linux|x11/.test(ua) ? 'linux' : '';
+  const mobile = /android|iphone|ipad|ipod/.test((navigator.userAgent || '').toLowerCase());
+  const os = mobile ? '' : /mac/.test(ua) ? 'mac' : /win/.test(ua) ? 'win' : /linux|x11/.test(ua) ? 'linux' : '';
   document.querySelectorAll('.row[data-os]').forEach(c => {
     const you = c.dataset.os === os;
     c.dataset.you = you ? '1' : '0';
@@ -279,7 +282,22 @@ footer .legal{flex-basis:100%;font-size:13px}
   if (document.fonts) document.fonts.ready.then(place);
   const names = {mac:'macOS', win:'Windows', linux:'Linux'};
   if (names[os]) document.getElementById('dlbtn').textContent = 'Download for ' + names[os];
-  fetch('https://api.github.com/repos/wiggleji/margin/releases/latest').then(r => r.ok ? r.json() : null).then(j => { if (j && j.tag_name) document.getElementById('meta').textContent = 'Version ' + j.tag_name.replace(/^v/, '') + ' · about 13 MB · free, MIT'; }).catch(() => {});
+  // the latest release: its version, and the installer for this system as a direct download
+  const files = {mac: /\.dmg$/, win: /-windows-x64-setup\.exe$/, linux: /\.AppImage$/};
+  fetch('https://api.github.com/repos/wiggleji/margin/releases/latest').then(r => r.ok ? r.json() : null).then(j => {
+    if (!j || !j.tag_name) return;
+    const asset = files[os] && (j.assets || []).find(a => files[os].test(a.name));
+    const mb = asset ? (asset.size / 1048576).toFixed(1) + ' MB' : 'about 13 MB';
+    document.getElementById('meta').textContent = 'Version ' + j.tag_name.replace(/^v/, '') + ' · ' + mb + ' · free, MIT';
+    if (asset) {
+      const btn = document.getElementById('dlbtn');
+      btn.href = asset.browser_download_url;
+      btn.title = asset.name;
+      const hint = document.getElementById('hint');
+      hint.textContent = {mac: 'Open the .dmg and drag Margin into Applications.', win: 'Run the installer. No administrator rights needed.', linux: 'Make the AppImage executable (chmod +x) and run it.'}[os];
+      hint.hidden = false;
+    }
+  }).catch(() => {});
   if (os === 'win') document.querySelectorAll('kbd').forEach(k => { k.textContent = k.textContent.replace('⌘', 'Ctrl+'); });
   document.querySelectorAll('.copy').forEach(b => b.addEventListener('click', async () => {
     const text = b.previousElementSibling.textContent;
