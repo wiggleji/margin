@@ -433,6 +433,11 @@ struct RowText<'a> {
 }
 
 impl DiffView {
+    /// A comment is being written (it would be lost on a restart).
+    pub fn has_draft(&self) -> bool {
+        self.reply.is_some() && !self.reply_text.trim().is_empty()
+    }
+
     /// A commit's diff (all files in one list).
     pub fn set(&mut self, files: Vec<FileDiff>, truncated: bool) {
         self.toggled.clear();

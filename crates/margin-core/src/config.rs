@@ -129,6 +129,30 @@ pub struct State {
     pub diff_collapse_staged: bool,
     #[serde(default)]
     pub diff_expand_unstaged: bool,
+    /// The window as last left (restored on start, e.g. after an update).
+    #[serde(default)]
+    pub window: Option<WindowPlace>,
+    /// Sizes of resizable panels in points, by panel ("sidebar", "details",
+    /// "review_files"…), restored on start.
+    #[serde(default)]
+    pub panels: std::collections::BTreeMap<String, f32>,
+}
+
+/// Where the window was and how big, in points.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct WindowPlace {
+    pub width: f32,
+    pub height: f32,
+    /// Top-left corner of the window frame (None where the system doesn't
+    /// tell, as on Wayland).
+    #[serde(default)]
+    pub pos: Option<[f32; 2]>,
+    #[serde(default)]
+    pub maximized: bool,
+    /// Size of the monitor it was on: when that changes (a display was
+    /// unplugged), the saved position is not trusted.
+    #[serde(default)]
+    pub monitor: Option<[f32; 2]>,
 }
 
 pub fn config_dir() -> PathBuf {
@@ -162,12 +186,16 @@ pub struct Settings {
     pub auto_fetch: bool,
     #[serde(default = "default_fetch_minutes")]
     pub auto_fetch_minutes: u32,
-    /// Look for a new Margin release once a day (see core::update).
+    /// Look for a new Margin release every few hours (see core::update).
     #[serde(default = "yes")]
     pub update_check: bool,
     /// Download new releases in the background and install them when Margin quits.
     #[serde(default = "yes")]
     pub update_auto: bool,
+    /// With `update_auto`: once an update is ready, restart into it when
+    /// Margin has been in the background for a while with nothing to lose.
+    #[serde(default = "yes")]
+    pub update_idle_restart: bool,
     /// Cloud-synced folder for notes (iCloud Drive, Dropbox, Google Drive…).
     #[serde(default)]
     pub sync_folder: Option<String>,
@@ -259,7 +287,7 @@ fn yes() -> bool {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { ci_notify: CiNotify::Failures, auto_fetch: false, auto_fetch_minutes: default_fetch_minutes(), update_check: true, update_auto: true, sync_folder: None, synced_repos: vec![], ticket_url: None, theme: None, font_size: None, ui_font_size: None, ui_font: None, code_font: None, repo_tasks: Default::default(), tasks_prompted: vec![], jira: None, github_hosts: vec![] }
+        Settings { ci_notify: CiNotify::Failures, auto_fetch: false, auto_fetch_minutes: default_fetch_minutes(), update_check: true, update_auto: true, update_idle_restart: true, sync_folder: None, synced_repos: vec![], ticket_url: None, theme: None, font_size: None, ui_font_size: None, ui_font: None, code_font: None, repo_tasks: Default::default(), tasks_prompted: vec![], jira: None, github_hosts: vec![] }
     }
 }
 

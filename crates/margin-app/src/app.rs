@@ -183,7 +183,9 @@ pub enum Action {
     /// Download the available release and get it ready to install.
     DownloadUpdate,
     /// Install the downloaded release now and reopen Margin.
-    RestartToUpdate,
+    /// Install the downloaded update and start it (`background`: without
+    /// coming to the front, for an idle restart).
+    RestartToUpdate { background: bool },
     /// Enable/disable notes sync for the active repo.
     SetNotesSync(bool),
     SetSyncFolder(Option<String>),
@@ -218,6 +220,9 @@ pub enum Action {
 const MIN_FONT: f32 = 11.0;
 const MAX_FONT: f32 = 20.0;
 const DEFAULT_FONT: f32 = 13.0;
+/// How long Margin must sit in the background before restarting into a
+/// downloaded update (see `idle_restart_tick`).
+const IDLE_RESTART_SECS: u64 = 10 * 60;
 /// The interface size moves in a narrow range so the layout stays put.
 const MIN_UI_FONT: f32 = 12.0;
 const MAX_UI_FONT: f32 = 15.0;
@@ -773,6 +778,16 @@ pub struct MarginApp {
     update: UpdateState,
     /// The installer for a downloaded update has been started.
     update_scheduled: bool,
+    /// Since when the window has been in the background (for restarting
+    /// into a downloaded update while nobody is using Margin).
+    unfocused_since: Option<std::time::Instant>,
+    /// Window or panel sizes changed and aren't in state.json yet (when).
+    layout_changed: Option<std::time::Instant>,
+    /// The restored window position was checked against the monitor.
+    window_checked: bool,
+    /// An idle restart into the update was tried (once: if it fails, the
+    /// error shows and Restart to update stays in the toolbar).
+    idle_restart_tried: bool,
     ctx: egui::Context,
 }
 
@@ -832,8 +847,13 @@ impl MarginApp {
             cli_rx: crate::cli::listen(ctx),
             update: UpdateState::Idle,
             update_scheduled: false,
+            unfocused_since: None,
+            layout_changed: None,
+            window_checked: false,
+            idle_restart_tried: false,
             ctx: ctx.clone(),
         };
+        crate::widgets::set_panel_sizes(ctx, crate::widgets::PanelSizes(app.state.panels.clone()));
         // Restore open tabs without loading them; only the active one loads.
         let saved = app.state.open_tabs.clone();
         let want = app.state.active_tab;
@@ -2018,9 +2038,10 @@ impl MarginApp {
                     _ => self.handle(Action::OpenUrl(r.page.clone())),
                 }
             }
-            RestartToUpdate => {
+            RestartToUpdate { background } => {
                 let UpdateState::Ready(_, new) = &self.update else { return };
-                let res = update::can_install().map_err(margin_core::Error).and_then(|app| update::install_after_exit(new, &app, true));
+                let how = if background { update::Relaunch::InBackground } else { update::Relaunch::Yes };
+                let res = update::can_install().map_err(margin_core::Error).and_then(|app| update::install_after_exit(new, &app, how));
                 match res {
                     Ok(()) => {
                         self.update_scheduled = true;
@@ -3619,7 +3640,7 @@ impl MarginApp {
                 UpdateState::Ready(r, _) => {
                     let tip = format!("Margin {} is downloaded. Restart now, or it installs when you quit.", r.version);
                     if crate::widgets::primary_button(&mut right, "Restart to update").on_hover_text(tip).clicked() {
-                        actions.push(Action::RestartToUpdate);
+                        actions.push(Action::RestartToUpdate { background: false });
                     }
                 }
                 UpdateState::Available(r) => {
@@ -3980,10 +4001,11 @@ impl eframe::App for MarginApp {
                 // history, details and notes.
                 let max_sidebar = (ui.available_width() * 0.4).max(160.0);
                 if show_sidebar {
-                    egui::Panel::left("sidebar").resizable(true).default_size(220.0).min_size(150.0).max_size(max_sidebar).show(ui, |ui| {
+                    let panel = egui::Panel::left("sidebar").resizable(true).default_size(crate::widgets::panel_size(ui, "sidebar", 220.0)).min_size(150.0).max_size(crate::widgets::panel_max(ui, "sidebar", max_sidebar)).show(ui, |ui| {
                         ui.set_min_width(ui.available_width());
                         crate::sidebar::show(ui, rv, tasks_enabled, self.my_tasks.as_ref(), &task_side, &hidden_sections, &mut actions);
                     });
+                    crate::widgets::remember_panel(ui, "sidebar", panel.response.rect.width());
                 }
                 egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BG())).show(ui, |ui| {
                     if rebasing {
@@ -4007,9 +4029,10 @@ impl eframe::App for MarginApp {
                 // The details column can't grow over the branches and history:
                 // they keep enough width that their edges stay grabbable.
                 let max_details = (ui.available_width() - 320.0).max(360.0);
-                egui::Panel::right("details").resizable(true).default_size(560.0).min_size(360.0).max_size(max_details).show(ui, |ui| {
+                let panel = egui::Panel::right("details").resizable(true).default_size(crate::widgets::panel_size(ui, "details", 560.0)).min_size(360.0).max_size(crate::widgets::panel_max(ui, "details", max_details)).show(ui, |ui| {
                     details(ui, rv, state, &mut diff_prefs, &mut actions)
                 });
+                crate::widgets::remember_panel(ui, "details", panel.response.rect.width());
             }
             if diff_prefs != before {
                 state.diff_split = diff_prefs.split;
@@ -4027,12 +4050,13 @@ impl eframe::App for MarginApp {
                 }
                 if show_sidebar {
                     let max_sidebar = (ui.available_width() * 0.5).max(160.0);
-                    egui::Panel::left("sidebar").resizable(true).default_size(220.0).min_size(150.0).max_size(max_sidebar).show(ui, |ui| {
+                    let panel = egui::Panel::left("sidebar").resizable(true).default_size(crate::widgets::panel_size(ui, "sidebar", 220.0)).min_size(150.0).max_size(crate::widgets::panel_max(ui, "sidebar", max_sidebar)).show(ui, |ui| {
                         // Fill the panel: otherwise it shrinks to its content when no
                         // row has a right-aligned badge (e.g. a repo without upstreams).
                         ui.set_min_width(ui.available_width());
                         crate::sidebar::show(ui, rv, tasks_enabled, self.my_tasks.as_ref(), &task_side, &hidden_sections, &mut actions);
                     });
+                    crate::widgets::remember_panel(ui, "sidebar", panel.response.rect.width());
                 }
                 if show_history {
                     egui::CentralPanel::default().show(ui, |ui| {
@@ -4047,6 +4071,8 @@ impl eframe::App for MarginApp {
         self.auto_fetch_tick(&ctx);
         self.ci_tick(&ctx);
         self.update_tick(&ctx);
+        self.track_layout(&ctx);
+        self.idle_restart_tick(&ctx);
         self.dialogs(&ctx);
         self.settings_window(&ctx, &mut actions);
         self.repo_settings_window(&ctx, &mut actions);
@@ -4082,14 +4108,113 @@ impl eframe::App for MarginApp {
             && !self.update_scheduled
             && let Ok(app) = update::can_install()
         {
-            let _ = update::install_after_exit(new, &app, false);
+            let _ = update::install_after_exit(new, &app, update::Relaunch::No);
         }
         self.save_tabs();
     }
 }
 
 impl MarginApp {
-    /// Check for a new release once a day (Settings → Updates), waking up
+    /// Keep the window's size and place and the panel sizes for the next
+    /// start (written a moment after they settle, and on quit).
+    fn track_layout(&mut self, ctx: &egui::Context) {
+        let (inner, outer, maximized, fullscreen, minimized, monitor) = ctx.input(|i| {
+            let v = i.viewport();
+            (v.inner_rect, v.outer_rect, v.maximized.unwrap_or(false), v.fullscreen.unwrap_or(false), v.minimized.unwrap_or(false), v.monitor_size)
+        });
+        let monitor = monitor.map(|m| [m.x.round(), m.y.round()]);
+        // a restored position on a monitor that's gone (or changed): start
+        // the window near the top left of the one it's on now
+        if !self.window_checked && monitor.is_some() {
+            self.window_checked = true;
+            if let Some(w) = &self.state.window
+                && w.pos.is_some()
+                && w.monitor.is_some()
+                && w.monitor != monitor
+                && !w.maximized
+            {
+                ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(40.0, 40.0)));
+            }
+        }
+        if !minimized && !fullscreen {
+            let mut w = self.state.window.clone().unwrap_or_default();
+            w.maximized = maximized;
+            if !maximized && let Some(r) = inner {
+                w.width = r.width().round();
+                w.height = r.height().round();
+                w.pos = outer.map(|r| [r.min.x.round(), r.min.y.round()]);
+                w.monitor = monitor;
+            }
+            if w.width > 0.0 && self.state.window.as_ref() != Some(&w) {
+                self.state.window = Some(w);
+                self.layout_changed = Some(std::time::Instant::now());
+            }
+        }
+        let panels = crate::widgets::panel_sizes(ctx).0;
+        if panels != self.state.panels {
+            self.state.panels = panels;
+            self.layout_changed = Some(std::time::Instant::now());
+        }
+        if let Some(t) = self.layout_changed {
+            let settled = std::time::Duration::from_secs(1);
+            if t.elapsed() >= settled && !ctx.input(|i| i.pointer.any_down()) {
+                self.layout_changed = None;
+                let _ = config::save_state(&self.state);
+            } else {
+                ctx.request_repaint_after(settled);
+            }
+        }
+    }
+
+    /// With automatic updates: once an update is ready, restart into it
+    /// after Margin has been in the background for a while with nothing to
+    /// lose (tabs, window and panel sizes come back as they were).
+    fn idle_restart_tick(&mut self, ctx: &egui::Context) {
+        let focused = ctx.input(|i| i.viewport().focused).unwrap_or(true);
+        if focused {
+            self.unfocused_since = None;
+            return;
+        }
+        let since = *self.unfocused_since.get_or_insert_with(std::time::Instant::now);
+        if !(self.settings.update_auto && self.settings.update_idle_restart) || !matches!(self.update, UpdateState::Ready(..)) || self.update_scheduled || self.idle_restart_tried {
+            return;
+        }
+        let wait = std::time::Duration::from_secs(IDLE_RESTART_SECS);
+        let idle = since.elapsed();
+        if idle < wait {
+            ctx.request_repaint_after(wait - idle);
+            return;
+        }
+        if self.safe_to_restart() {
+            self.idle_restart_tried = true;
+            self.handle(Action::RestartToUpdate { background: true });
+        } else {
+            // look again in a minute
+            ctx.request_repaint_after(std::time::Duration::from_secs(60));
+        }
+    }
+
+    /// Nothing a restart would lose: no git operation or background job
+    /// running, no dialog or palette open, and no tab holding work that only
+    /// lives in memory (a commit message, a comment being written, a pull
+    /// request review, conflict choices, a rebase plan, a cleanup selection).
+    /// Notes are saved on quit anyway.
+    fn safe_to_restart(&self) -> bool {
+        if self.busy.is_some() || self.jobs.in_flight > 0 || self.dialog.is_some() || self.palette.is_some() || self.show_settings || self.show_repo_settings {
+            return false;
+        }
+        self.rv.iter().chain(self.others.iter()).all(|t| {
+            t.commit_msg.trim().is_empty()
+                && t.review.is_none()
+                && t.conflicts.is_none()
+                && t.rebase.is_none()
+                && t.cleanup.is_none()
+                && !t.work_diff.has_draft()
+                && !t.commit_diff.has_draft()
+        })
+    }
+
+    /// Check for a new release every few hours (Settings → Updates), waking up
     /// when the next check is due.
     fn update_tick(&mut self, ctx: &egui::Context) {
         if !self.settings.update_check || !matches!(self.update, UpdateState::Idle | UpdateState::UpToDate | UpdateState::Failed(_)) {
@@ -4544,7 +4669,7 @@ impl MarginApp {
                     UpdateState::Ready(r, _) => {
                         ui.label(egui::RichText::new(format!("Margin {} is ready", r.version)).strong());
                         if crate::widgets::primary_button(ui, "Restart to update").clicked() {
-                            actions.push(Action::RestartToUpdate);
+                            actions.push(Action::RestartToUpdate { background: false });
                         }
                     }
                     UpdateState::Failed(e) => {
@@ -4567,11 +4692,19 @@ impl MarginApp {
         setting(
             ui,
             "Automatic updates",
-            "Margin asks GitHub for the latest release once a day. With automatic install on, a new version downloads in the background (checked against its checksum and signature) and replaces Margin when you quit, or right away with Restart to update.",
+            "Margin asks GitHub for the latest release every 4 hours. With automatic install on, a new version downloads in the background (checked against its checksum and signature) and replaces Margin when you quit, or right away with Restart to update.",
             |ui| {
-                changed |= ui.checkbox(&mut self.settings.update_check, "Check for updates once a day").changed();
+                changed |= ui.checkbox(&mut self.settings.update_check, "Check for updates every 4 hours").changed();
                 ui.add_enabled_ui(self.settings.update_check, |ui| {
                     changed |= ui.checkbox(&mut self.settings.update_auto, "Download and install updates automatically").changed();
+                    ui.add_enabled_ui(self.settings.update_auto, |ui| {
+                        ui.indent("idle_restart", |ui| {
+                            changed |= ui
+                                .checkbox(&mut self.settings.update_idle_restart, "Restart into the update while Margin is idle")
+                                .on_hover_text("After 10 minutes in the background with nothing unsaved and nothing running. Your tabs, window and panel sizes come back as they were.")
+                                .changed();
+                        });
+                    });
                 });
             },
         );

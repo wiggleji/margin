@@ -102,7 +102,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, prefs: &mut DiffPrefs, actions: &mut
 
 fn history(ui: &mut Ui, f: &mut FileView, prefs: &mut DiffPrefs, actions: &mut Vec<Action>) {
     let now = margin_core::time_now();
-    egui::Panel::left("file_commits").resizable(true).default_size(320.0).min_size(200.0).max_size(560.0).show(ui, |ui| {
+    let panel = egui::Panel::left("file_commits").resizable(true).default_size(crate::widgets::panel_size(ui, "file_commits", 320.0)).min_size(200.0).max_size(crate::widgets::panel_max(ui, "file_commits", 560.0)).show(ui, |ui| {
         ui.add_space(6.0);
         let commits = match &f.commits {
             None => {
@@ -154,6 +154,7 @@ fn history(ui: &mut Ui, f: &mut FileView, prefs: &mut DiffPrefs, actions: &mut V
             actions.push(Action::FileViewSelect(i));
         }
     });
+    crate::widgets::remember_panel(ui, "file_commits", panel.response.rect.width());
     egui::CentralPanel::default().show(ui, |ui| {
         if f.sel.is_none() {
             ui.weak("Choose a commit to see what it changed in this file.");

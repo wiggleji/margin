@@ -395,7 +395,7 @@ fn files_tab(ui: &mut Ui, r: &mut Review, prefs: &mut DiffPrefs, actions: &mut V
     let n = r.diff.files.len();
     let viewed: Vec<bool> = (0..n).map(|fi| r.is_viewed(fi)).collect();
     let top = r.diff.top_file();
-    egui::Panel::left("review_files").resizable(true).default_size(260.0).min_size(160.0).max_size(520.0).show(ui, |ui| {
+    let panel = egui::Panel::left("review_files").resizable(true).default_size(crate::widgets::panel_size(ui, "review_files", 260.0)).min_size(160.0).max_size(crate::widgets::panel_max(ui, "review_files", 520.0)).show(ui, |ui| {
         let done = viewed.iter().filter(|v| **v).count();
         ui.add_space(6.0);
         ui.horizontal(|ui| {
@@ -439,6 +439,7 @@ fn files_tab(ui: &mut Ui, r: &mut Review, prefs: &mut DiffPrefs, actions: &mut V
             r.diff.goto_file(fi);
         }
     });
+    crate::widgets::remember_panel(ui, "review_files", panel.response.rect.width());
     egui::CentralPanel::default().show(ui, |ui| {
         if !r.loading && r.error.is_none() && r.diff.files.is_empty() {
             ui.weak("No changes: the branch has nothing that the base doesn't have.");
@@ -510,7 +511,7 @@ pub(crate) fn entry_block(ui: &mut Ui, id: egui::Id, selected: bool, checkbox: O
 }
 
 fn commits_tab(ui: &mut Ui, r: &mut Review, prefs: &mut DiffPrefs, actions: &mut Vec<Action>) {
-    egui::Panel::left("review_commits").resizable(true).default_size(360.0).min_size(220.0).max_size(700.0).show(ui, |ui| {
+    let panel = egui::Panel::left("review_commits").resizable(true).default_size(crate::widgets::panel_size(ui, "review_commits", 360.0)).min_size(220.0).max_size(crate::widgets::panel_max(ui, "review_commits", 700.0)).show(ui, |ui| {
         let now = margin_core::time_now();
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             if r.commits.is_empty() && !r.loading {
@@ -528,6 +529,7 @@ fn commits_tab(ui: &mut Ui, r: &mut Review, prefs: &mut DiffPrefs, actions: &mut
             }
         });
     });
+    crate::widgets::remember_panel(ui, "review_commits", panel.response.rect.width());
     egui::CentralPanel::default().show(ui, |ui| {
         if r.commit_sel.is_none() {
             ui.weak("Choose a commit to see its changes.");
