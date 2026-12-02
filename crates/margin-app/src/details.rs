@@ -68,7 +68,11 @@ fn working(ui: &mut Ui, rv: &mut RepoView, prefs: &mut crate::diff_view::DiffPre
                 "Commit".to_string()
             };
             let enter = if cfg!(target_os = "macos") { "⌘↵" } else { "Ctrl+↵" };
-            if ui.add_enabled_ui(can, |ui| crate::widgets::primary_button(ui, &label)).inner.on_hover_text(format!("Commit the staged changes ({enter})")).clicked() {
+            // Why the button is off, in words (on the button, and under the row).
+            let why = (!can).then(|| if staged_n == 0 && !rv.amend { "Stage changes below to commit them" } else { "Write a summary to commit" });
+            // off: the plain disabled look (the accent colour faded is hard to read)
+            let commit = if can { crate::widgets::primary_button(ui, &label) } else { ui.add_enabled(false, egui::Button::new(&label)) };
+            if commit.on_hover_text(format!("Commit the staged changes ({enter})")).on_disabled_hover_text(why.unwrap_or_default()).clicked() {
                 actions.push(Action::Commit);
             }
             if staged_n > 0 && !rv.amend && ui.small_button("Fix up…").on_hover_text("Fold the staged changes into an earlier commit of this branch instead of making a new one").clicked() {
@@ -76,11 +80,6 @@ fn working(ui: &mut Ui, rv: &mut RepoView, prefs: &mut crate::diff_view::DiffPre
             }
             if ui.checkbox(&mut rv.amend, "Amend").changed() && rv.amend && rv.commit_msg.trim().is_empty() {
                 rv.commit_msg = rv.repo.last_commit_message().unwrap_or_default();
-            }
-            // Why the button is off, in words.
-            if !can {
-                let why = if staged_n == 0 && !rv.amend { "Stage changes below to commit them" } else { "Write a summary to commit" };
-                ui.label(RichText::new(why).small().color(theme::TEXT_DIM()));
             }
             if let Some(t) = &task {
                 if !rv.commit_msg.contains(t.as_str()) && ui.small_button(format!("Insert {t}")).clicked() {
@@ -90,7 +89,7 @@ fn working(ui: &mut Ui, rv: &mut RepoView, prefs: &mut crate::diff_view::DiffPre
             // Summary length: git convention is ≤ 50 (soft) and ≤ 72 (hard).
             let n = summary.chars().count();
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if changed && ui.small_button("Stash…").on_hover_text("Put changes aside (all, only staged, or some files) to get back to later").clicked() {
+                if changed && ui.add(egui::Button::new((crate::icons::image(ui.ctx(), crate::icons::Icon::Stack, ui.text_style_height(&egui::TextStyle::Small), theme::TEXT()), egui::RichText::new("Stash…").small())).small().image_tint_follows_text_color(true)).on_hover_text("Put changes aside (all, only staged, or some files) to get back to later").clicked() {
                     actions.push(Action::StashDialog { paths: vec![] });
                 }
                 if n > 0 {
@@ -100,6 +99,12 @@ fn working(ui: &mut Ui, rv: &mut RepoView, prefs: &mut crate::diff_view::DiffPre
                 }
             });
         });
+        // why Commit is off, on its own line (not beside Amend)
+        let can = (staged_n > 0 || rv.amend) && !rv.commit_msg.trim().is_empty();
+        if !can {
+            let why = if staged_n == 0 && !rv.amend { "Stage changes below to commit them" } else { "Write a summary to commit" };
+            ui.label(RichText::new(why).small().color(theme::TEXT_DIM()));
+        }
         ui.separator();
     });
 

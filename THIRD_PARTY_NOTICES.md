@@ -1,6 +1,6 @@
 # Third-party notices
 
-## Primer Octicons (icons: `mark-github`, `note`)
+## Primer Octicons (the icons in `icons.rs`)
 
 SVG path data embedded in `crates/margin-app/src/icons.rs`, from `@primer/octicons` 19.42.0.
 
