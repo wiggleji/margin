@@ -138,7 +138,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<Action>) {
         ui.add_space(4.0);
     });
 
-    egui::Panel::left("conflict_files").resizable(true).default_size(260.0).min_size(160.0).max_size(520.0).show(ui, |ui| {
+    let panel = egui::Panel::left("conflict_files").resizable(true).default_size(crate::widgets::panel_size(ui, "conflict_files", 260.0)).min_size(160.0).max_size(crate::widgets::panel_max(ui, "conflict_files", 520.0)).show(ui, |ui| {
         ui.add_space(6.0);
         let total = files.len() + c.resolved.len();
         ui.horizontal(|ui| {
@@ -180,6 +180,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<Action>) {
             }
         });
     });
+    crate::widgets::remember_panel(ui, "conflict_files", panel.response.rect.width());
 
     egui::CentralPanel::default().show(ui, |ui| {
         let Some(path) = c.path.clone() else {

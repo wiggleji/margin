@@ -88,14 +88,20 @@ fn main() -> eframe::Result {
     if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png")) {
         viewport = viewport.with_icon(icon);
     }
+    // The window as last left (size, place, maximized), e.g. after an update.
+    let place = margin_core::config::load_state().window.filter(|w| w.width >= 200.0 && w.height >= 200.0);
+    let size = place.as_ref().map_or([1280.0, 800.0], |w| [w.width.max(720.0), w.height.max(420.0)]);
+    viewport = viewport.with_title("Margin").with_inner_size(size).with_min_inner_size([720.0, 420.0]);
+    if let Some(w) = &place {
+        if let Some([x, y]) = w.pos {
+            viewport = viewport.with_position([x, y]);
+        }
+        if w.maximized {
+            viewport = viewport.with_maximized(true);
+        }
+    }
     #[allow(unused_mut)]
-    let mut options = eframe::NativeOptions {
-        viewport: viewport
-            .with_title("Margin")
-            .with_inner_size([1280.0, 800.0])
-            .with_min_inner_size([720.0, 420.0]),
-        ..Default::default()
-    };
+    let mut options = eframe::NativeOptions { viewport, ..Default::default() };
     // Windows: OpenGL by default (fast to start); Direct3D when OpenGL can't
     // start (see `retry_with_direct3d`), or with MARGIN_RENDERER=wgpu.
     #[cfg(windows)]

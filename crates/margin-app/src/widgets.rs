@@ -254,3 +254,55 @@ pub fn toggle_chip(ui: &mut Ui, on: bool, text: &str) -> egui::Response {
     p.galley(pos2(rect.center().x - g.size().x / 2.0, rect.center().y - g.size().y / 2.0), g, color);
     resp
 }
+
+/// Resizable panels keep their size across restarts: the sizes from
+/// state.json live in the context (set at start), panels read their start
+/// size here and report their size after showing; the app saves changes.
+#[derive(Clone, Default, PartialEq)]
+pub struct PanelSizes(pub std::collections::BTreeMap<String, f32>);
+
+fn panel_sizes_id() -> egui::Id {
+    egui::Id::unique("margin_panel_sizes")
+}
+
+pub fn set_panel_sizes(ctx: &egui::Context, sizes: PanelSizes) {
+    ctx.data_mut(|d| d.insert_temp(panel_sizes_id(), sizes));
+}
+
+pub fn panel_sizes(ctx: &egui::Context) -> PanelSizes {
+    ctx.data(|d| d.get_temp::<PanelSizes>(panel_sizes_id())).unwrap_or_default()
+}
+
+/// The size saved for panel `key`, else `default` (used as the panel's
+/// default size: it only applies until the panel has a size of its own).
+pub fn panel_size(ui: &egui::Ui, key: &str, default: f32) -> f32 {
+    ui.ctx().data(|d| d.get_temp::<PanelSizes>(panel_sizes_id()).and_then(|m| m.0.get(key).copied())).unwrap_or(default)
+}
+
+/// The largest size panel `key` may take: `max`, except in the first frames,
+/// where it also lets the saved size through. (The window's first frames
+/// can be smaller than the real window, before its scale factor applies;
+/// clamping then would shrink the saved size for good.)
+pub fn panel_max(ui: &egui::Ui, key: &str, max: f32) -> f32 {
+    if ui.ctx().cumulative_frame_nr() < 30 { max.max(panel_size(ui, key, 0.0)) } else { max }
+}
+
+/// Note panel `key`'s current size (its width, or height for top/bottom
+/// panels) while the mouse button is down, i.e. while its edge is dragged: a
+/// panel squeezed by a small window keeps the size the user chose.
+pub fn remember_panel(ui: &egui::Ui, key: &str, size: f32) {
+    let size = size.round();
+    if !size.is_finite() || size <= 0.0 {
+        return;
+    }
+    let held = ui.ctx().input(|i| i.pointer.primary_down());
+    ui.ctx().data_mut(|d| {
+        // only a size that changes while the button is held (its edge is
+        // being dragged), not one the window squeezed or a click elsewhere
+        let last = d.get_temp_mut_or_default::<PanelSizes>(egui::Id::unique("margin_panel_last"));
+        let before = last.0.insert(key.to_string(), size);
+        if held && before.is_some_and(|b| b != size) {
+            d.get_temp_mut_or_default::<PanelSizes>(panel_sizes_id()).0.insert(key.to_string(), size);
+        }
+    });
+}

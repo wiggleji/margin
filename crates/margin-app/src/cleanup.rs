@@ -152,9 +152,10 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, bases: &[String], open_tabs: &[std::
     // ---- right: what's on the focused branch
     if !list.is_empty() {
         let max = (ui.available_width() * 0.62).max(320.0);
-        egui::Panel::right("cleanup_preview").resizable(true).default_size(ui.available_width() * 0.48).min_size(300.0).max_size(max).show(ui, |ui| {
+        let panel = egui::Panel::right("cleanup_preview").resizable(true).default_size(crate::widgets::panel_size(ui, "cleanup_preview", ui.available_width() * 0.48)).min_size(300.0).max_size(crate::widgets::panel_max(ui, "cleanup_preview", max)).show(ui, |ui| {
             preview_pane(ui, cl, &list, prefs, actions);
         });
+        crate::widgets::remember_panel(ui, "cleanup_preview", panel.response.rect.width());
     }
 
     egui::CentralPanel::default().show(ui, |ui| {

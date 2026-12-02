@@ -1,7 +1,7 @@
 //! Updating Margin in place from GitHub Releases, on macOS, Windows and Linux.
 //!
 //! * **Check:** the latest release (`/releases/latest`: no drafts or
-//!   pre-releases) from the GitHub API, at most once a day by default.
+//!   pre-releases) from the GitHub API, at most every 4 hours by default.
 //! * **Download:** this OS's update package, checked against its `.sha256`:
 //!   * macOS: `Margin-<v>-macos.zip` (Margin.app zipped with `ditto`),
 //!     unpacked next to the running app and checked again: its version must
@@ -40,7 +40,7 @@ use std::time::Duration;
 /// Where releases come from.
 pub const REPO: &str = "wiggleji/margin";
 /// How often the automatic check runs.
-pub const CHECK_EVERY_SECS: i64 = 24 * 3600;
+pub const CHECK_EVERY_SECS: i64 = 4 * 3600;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Release {
@@ -341,17 +341,27 @@ pub fn stage(rel: &Release, root: &Path) -> Result<PathBuf> {
     Ok(new)
 }
 
+/// Whether to open the new version once it's installed.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Relaunch {
+    No,
+    Yes,
+    /// Without coming to the front (an idle restart while you work in
+    /// another app; macOS `open -g`; elsewhere like `Yes`).
+    InBackground,
+}
+
 /// Install `new` over `root` (see the module docs), then open the new
-/// version if `relaunch`. On macOS and Windows that happens after this
+/// version per `relaunch`. On macOS and Windows that happens after this
 /// process exits; on Linux the files are replaced now.
-pub fn install_after_exit(new: &Path, root: &Path, relaunch: bool) -> Result<()> {
+pub fn install_after_exit(new: &Path, root: &Path, relaunch: Relaunch) -> Result<()> {
     let pid = std::process::id();
     if cfg!(target_os = "linux") && root.is_file() {
         // the AppImage: renamed over the old one (same folder, so atomic; the
         // running Margin keeps its mounted copy)
         std::fs::rename(new, root).map_err(|e| Error(format!("{}: {e}", root.display())))?;
         let _ = std::fs::remove_dir_all(new.parent().unwrap_or(new));
-        if relaunch {
+        if relaunch != Relaunch::No {
             spawn_detached(relaunch_after(pid, root))?;
         }
         return Ok(());
@@ -359,12 +369,12 @@ pub fn install_after_exit(new: &Path, root: &Path, relaunch: bool) -> Result<()>
     if cfg!(target_os = "linux") {
         replace_files(new, root)?;
         let _ = std::fs::remove_dir_all(new.parent().unwrap_or(new));
-        if relaunch {
+        if relaunch != Relaunch::No {
             spawn_detached(relaunch_after(pid, &root.join("bin/margin")))?;
         }
         return Ok(());
     }
-    let cmd = if cfg!(windows) { windows_helper(pid, new, root, relaunch) } else { mac_helper(pid, new, root, relaunch) };
+    let cmd = if cfg!(windows) { windows_helper(pid, new, root, relaunch != Relaunch::No) } else { mac_helper(pid, new, root, relaunch) };
     spawn_detached(cmd)
 }
 
@@ -413,11 +423,13 @@ exec "$2"
 "#;
     let mut c = Command::new("/bin/sh");
     c.arg("-c").arg(SCRIPT).arg("margin-update").arg(pid.to_string()).arg(program);
+    // not the old process's folder: a repository there would open as a tab
+    c.current_dir("/");
     c
 }
 
 /// macOS: the swap, as a shell command that first waits (up to a minute) for `pid` to exit.
-fn mac_helper(pid: u32, new: &Path, app: &Path, relaunch: bool) -> Command {
+fn mac_helper(pid: u32, new: &Path, app: &Path, relaunch: Relaunch) -> Command {
     const SCRIPT: &str = r#"
 pid="$1"; new="$2"; app="$3"; relaunch="$4"; dir="$5"
 i=0
@@ -428,11 +440,16 @@ if mv "$app" "$old"; then
 fi
 rm -rf "$dir"
 if [ "$relaunch" = 1 ]; then open "$app"; fi
+if [ "$relaunch" = 2 ]; then open -g "$app"; fi
 exit 0
 "#;
     let dir = new.parent().unwrap_or(new);
     let mut c = Command::new("/bin/sh");
-    c.arg("-c").arg(SCRIPT).arg("margin-update").arg(pid.to_string()).arg(new).arg(app).arg(if relaunch { "1" } else { "0" }).arg(dir);
+    c.arg("-c").arg(SCRIPT).arg("margin-update").arg(pid.to_string()).arg(new).arg(app).arg(match relaunch {
+        Relaunch::No => "0",
+        Relaunch::Yes => "1",
+        Relaunch::InBackground => "2",
+    }).arg(dir);
     c
 }
 
@@ -575,7 +592,7 @@ mod tests {
         let mut gone = Command::new("true").spawn().unwrap();
         let pid = gone.id();
         gone.wait().unwrap();
-        assert!(mac_helper(pid, &stage.join("Margin.app"), &app, false).status().unwrap().success());
+        assert!(mac_helper(pid, &stage.join("Margin.app"), &app, Relaunch::No).status().unwrap().success());
         assert_eq!(std::fs::read_to_string(app.join("Contents/v")).unwrap(), "new");
         assert!(!stage.exists());
         assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1, "no Margin.app.old left behind");

@@ -240,15 +240,18 @@ When a GitHub Actions run **you** started (a push, a re-run, a PR from your bran
 
 Margin updates itself from GitHub Releases on macOS (from 0.2 on), Windows and Linux (from 0.4 on). **Settings → Updates**, **Margin → Check for Updates…** (macOS), or ⌘P / Ctrl+P → *Check for updates…*:
 
-- **Check for updates once a day** (on by default): one request to GitHub's releases API a day (and once right after a restart while an update is waiting). Nothing else is sent.
+- **Check for updates every 4 hours** (on by default): one request to GitHub's releases API each time (and once right after a restart while an update is waiting). Nothing else is sent.
 - **Download and install updates automatically** (on by default): a new version downloads in the background and its SHA-256 must match the release's. Then, per system:
   - **macOS:** its version must be the release's, its code signature must verify, and when your copy is Developer ID signed the new one must come from the same developer. It replaces Margin.app when you quit (the old app is kept until the swap succeeds).
   - **Windows:** the new installer runs silently over your install when you quit (same folder, same options).
   - **Linux:** the new `margin --version` must print the release's version; then the AppImage file, or the files of your tar.gz install, are replaced (a running Margin keeps its old copy).
 
   The toolbar shows **Restart to update** to do it right away.
+- **Restart into the update while Margin is idle** (on by default, with automatic install): if you leave Margin open, a downloaded update doesn't wait for you to quit. Once Margin has been in the background for 10 minutes, it restarts into the new version and opens your tabs again. It waits while anything would be lost: a git operation or background job running, a dialog, the palette or Settings open, a commit message or comment being written, or a tab in review, conflict resolution, interactive rebase or branch cleanup. Notes are saved first.
 - With automatic install off, the toolbar shows **Update to x.y.z**; one click downloads and installs it the same way.
 - **Where it updates in place:** macOS — Margin.app in a folder you can write to (normally /Applications); Windows — installed with the installer, for your user; Linux — the AppImage (the file is replaced; keep it in a folder you own), or installed from the tar.gz in a folder you own (`install.sh` puts it in `~/.local`). Otherwise (the DMG, the portable Windows zip, an all-users install, a `.deb` that apt manages) Margin opens the release page instead.
+
+**Window and panels:** Margin remembers the window's size, place and whether it was maximized, and the widths you dragged the sidebar, commit details and the review, conflicts, file history and cleanup panels to, so they come back after a restart or an update. (If the display the window was on is gone, it opens near the top left of the current one.)
 
 ## Open from the terminal
 
