@@ -1887,7 +1887,7 @@ dependencies = [
 
 [[package]]
 name = "margin-app"
-version = "0.16.0"
+version = "0.16.1"
 dependencies = [
  "arboard",
  "eframe",
@@ -1908,7 +1908,7 @@ dependencies = [
 
 [[package]]
 name = "margin-core"
-version = "0.16.0"
+version = "0.16.1"
 dependencies = [
  "base64",
  "libc",
@@ -1922,7 +1922,7 @@ dependencies = [
 
 [[package]]
 name = "margin-mcp"
-version = "0.16.0"
+version = "0.16.1"
 dependencies = [
  "margin-core",
  "serde_json",
