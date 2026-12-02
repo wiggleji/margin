@@ -165,3 +165,5 @@ Margin is free and open source. If it helps you, you can [buy me a coffee](https
 ## License
 
 MIT, see [LICENSE](LICENSE). Third-party notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+The Margin name and icon aren't covered by the license. If you publish a fork, please give it its own name and icon.
