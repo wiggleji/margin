@@ -8,6 +8,7 @@ Write Markdown notes on commits, branches, and tasks, and let AI agents read and
 </p>
 
 <p align="center">
+<a href="https://margin.scooop.cc"><b>Website</b></a> ·
 <a href="https://github.com/wiggleji/margin/releases/latest"><b>Download</b></a> (macOS · Windows · Linux) ·
 <a href="docs/GUIDE.md">Guide</a>
 </p>
@@ -16,20 +17,57 @@ Write Markdown notes on commits, branches, and tasks, and let AI agents read and
 <a href="https://buymeacoffee.com/wiggleji"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy me a coffee"></a>
 </p>
 
-![Margin, light theme](docs/screenshot-light.png)
+![Margin: a commit's diff with a note beside it](site/img/hero.webp)
 
-![Margin, dark theme](docs/screenshot-dark.png)
+## Light enough to leave open
+
+About **13 MB** to download, **near-zero CPU** when idle, and around **40 MB** of memory. Margin is written in Rust and drawn on the GPU, with no browser engine inside.
 
 ## Features
 
-- **Git client:** history graph, diffs, staging, commit, branches, stash, worktrees, Git Flow, file history and blame, and a command palette (⌘P) for everything.
-- **Notes:** Markdown notes on commits, branches, tasks, and the repo. Plain files in `.git/margin/notes`, never committed.
-- **Code review:** compare any two branches like a pull request, or review a GitHub pull request in Margin: files changed with Viewed marks, commits, conversation, comments on any line, and Approve / Request changes.
-- **GitHub:** pull request status, CI checks, and review threads right in the diff, with reply and resolve.
-- **Tasks:** Jira, GitHub Issues, or any tracker by link.
-- **Agents (MCP):** an MCP server so AI agents share your notes and see git, PRs, and tasks.
-- **Notes sync** across your Macs through iCloud Drive, Dropbox, or Google Drive.
-- **Light:** about 13 MB, near-zero CPU when idle, around 40 MB of memory.
+**Everyday git**
+
+- History graph and diffs (inline or side by side), with search by author, task, or date.
+- Stage or discard single lines and hunks, then commit or amend.
+- [Fix up an older commit](docs/GUIDE.md#fix-up-an-older-commit) with the staged changes in one step.
+- [Interactive rebase](docs/GUIDE.md#interactive-rebase): drag to reorder; reword, squash, fixup, or drop.
+- [Resolve conflicts](docs/GUIDE.md#resolving-conflicts) side by side, per conflict.
+- [Undo](docs/GUIDE.md#undo) (⌘Z / Ctrl+Z) for commits, merges, rebases, resets, and deleted branches.
+- [File history and blame](docs/GUIDE.md#file-history-and-blame), following renames.
+- Branches, tags, stash, worktrees (each opens as a tab), Git Flow, and a command palette (⌘P / Ctrl+P) for everything.
+
+**Review and GitHub**
+
+- [Compare any two branches](docs/GUIDE.md#review-mode) like a pull request, or review a GitHub pull request in Margin: files changed with Viewed marks, commits, conversation, comments on any line, and Approve / Request changes.
+- Pull request status, CI checks, and review threads right in the diff, with reply and resolve.
+- [CI notifications](docs/GUIDE.md#ci-notifications) when a GitHub Actions run you started fails.
+
+**Keep repositories tidy**
+
+- [Branch cleanup](docs/GUIDE.md#branch-cleanup): merged, gone-on-remote, old, and in-a-worktree branches, with a preview of each branch's commits before anything is deleted, and undo afterwards.
+- [All repositories](docs/GUIDE.md#all-repositories): every open repository in one table, with branch, ahead/behind, changes, conflicts, branches and worktrees, pull requests, and CI.
+- [Insights](docs/GUIDE.md#insights): commits per week, when the team works, busiest folders, and most active people.
+
+**Notes and tasks**
+
+- Markdown notes on commits, branches, tasks, and the repo. Plain files in `.git/margin/notes`, never committed.
+- Tasks from Jira, GitHub Issues, or any tracker by link.
+- [Notes sync](docs/GUIDE.md#notes-sync-icloud-drive--dropbox--google-drive) through iCloud Drive, Dropbox, or Google Drive.
+
+**Agents (MCP)**
+
+- An MCP server, so AI agents read the notes you left before they start, write down what they did, and see git history, pull requests, tasks, and [branch cleanup](docs/GUIDE.md#branch-cleanup). See [Connect an agent](#connect-an-agent).
+
+<table>
+<tr>
+<td><img src="site/img/review.webp" alt="Comparing a feature branch with main"></td>
+<td><img src="site/img/cleanup.webp" alt="Branch cleanup with a preview of a branch's commits"></td>
+</tr>
+<tr>
+<td><img src="site/img/overview.webp" alt="All repositories at a glance"></td>
+<td><img src="site/img/insights.webp" alt="Insights: commits per week, heatmap, busiest folders"></td>
+</tr>
+</table>
 
 ## Install
 
