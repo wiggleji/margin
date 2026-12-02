@@ -6,6 +6,7 @@
 //! ↑/↓ move, Enter runs, Esc goes back / closes. With an empty search the
 //! last few commands run are listed first under "Recent".
 
+use crate::i18n::tr;
 use crate::app::Action;
 use crate::icons::{self, Icon};
 use crate::theme;
@@ -44,6 +45,24 @@ impl Group {
             Group::GitHub => "GitHub",
             Group::Notes => "Notes",
             Group::Navigate => "Go to",
+        }
+    }
+    /// The name shown (translated); `label` is the English one.
+    pub fn display(self) -> &'static str {
+        match self {
+            Group::Operation => crate::i18n::tr("In progress"),
+            Group::Repository => crate::i18n::tr("Repository"),
+            Group::Remote => crate::i18n::tr("Remote"),
+            Group::Commit => crate::i18n::tr("Commit"),
+            Group::Branch => crate::i18n::tr("Branch"),
+            Group::Tag => crate::i18n::tr("Tag"),
+            Group::Stash => crate::i18n::tr("Stash"),
+            Group::Worktree => crate::i18n::tr("Worktree"),
+            Group::GitFlow => crate::i18n::tr("Git Flow"),
+            Group::Submodule => crate::i18n::tr("Submodule"),
+            Group::GitHub => crate::i18n::tr("GitHub"),
+            Group::Notes => crate::i18n::tr("Notes"),
+            Group::Navigate => crate::i18n::tr("Go to"),
         }
     }
     pub fn icon(self) -> Icon {
@@ -94,6 +113,9 @@ pub type Run = Box<dyn Fn(&[String]) -> Vec<Action>>;
 pub struct Command {
     pub group: Group,
     pub title: String,
+    /// "Group/Title" in English: names the command in the recent list
+    /// whatever the language.
+    pub key: String,
     /// Right-aligned hint (shortcut or short description).
     pub hint: String,
     /// Extra search words.
@@ -110,7 +132,7 @@ const PICK_MAX: usize = 300;
 impl Command {
     /// Stable identity for the recent list ("Branch/New branch…").
     pub fn key(&self) -> String {
-        format!("{}/{}", self.group.label(), self.title)
+        self.key.clone()
     }
 }
 
@@ -252,12 +274,12 @@ impl Palette {
                         let c = &self.cmds[a];
                         let p = match &view {
                             View::Pick(p) | View::Input(p) => p.as_str(),
-                            View::Confirm(_) => "Confirm",
+                            View::Confirm(_) => tr("Confirm"),
                             View::List => "",
                         };
                         ui.horizontal(|ui| {
                             ui.add(icons::image(ui.ctx(), c.group.icon(), 13.0, theme::ACCENT()));
-                            ui.label(RichText::new(format!("{} › {}", c.group.label(), c.title)).small().color(theme::ACCENT()));
+                            ui.label(RichText::new(format!("{} › {}", c.group.display().to_string(), c.title)).small().color(theme::ACCENT()));
                             ui.label(RichText::new(format!("— {p}")).small().color(theme::TEXT_DIM()));
                         });
                     }
@@ -266,19 +288,19 @@ impl Palette {
                         ui.label(msg.as_str());
                         ui.add_space(4.0);
                         ui.horizontal(|ui| {
-                            if ui.button("Confirm  ↵").clicked() || enter {
+                            if ui.button(tr("Confirm  ↵")).clicked() || enter {
                                 clicked = Some(0);
                             }
-                            if ui.button("Back  Esc").clicked() {
+                            if ui.button(tr("Back  Esc")).clicked() {
                                 go_back = true;
                             }
                         });
                         return;
                     }
                     let hint = match &view {
-                        View::List => "Search commands — branch, tag, git flow, worktree, stash…",
-                        View::Pick(_) => "Type to filter, ↵ to choose",
-                        _ => "↵ to continue, Esc to go back",
+                        View::List => tr("Search commands — branch, tag, git flow, worktree, stash…"),
+                        View::Pick(_) => tr("Type to filter, ↵ to choose"),
+                        _ => tr("↵ to continue, Esc to go back"),
                     };
                     let te = ui.add(egui::TextEdit::singleline(&mut self.query).hint_text(hint).desired_width(f32::INFINITY).id_salt("palette_query"));
                     if self.focus {
@@ -298,7 +320,7 @@ impl Palette {
 
                     ui.add_space(4.0);
                     if entries.is_empty() {
-                        ui.weak(if matches!(view, View::List) { "No matching commands" } else { "Nothing to choose" });
+                        ui.weak(if matches!(view, View::List) { tr("No matching commands") } else { tr("Nothing to choose") });
                     }
                     egui::ScrollArea::vertical().max_height(list_h).min_scrolled_height(list_h).auto_shrink([false, true]).show(ui, |ui| {
                         // Header key: Some(None) = "Recent", Some(Some(g)) = group g.
@@ -311,7 +333,8 @@ impl Palette {
                                 }
                                 Entry::Recent(i) => {
                                     let c = &self.cmds[i];
-                                    let detail = if c.hint.is_empty() { c.group.label().to_string() } else { format!("{} · {}", c.group.label(), c.hint) };
+                                    let g = c.group.display().to_string();
+                                    let detail = if c.hint.is_empty() { g } else { format!("{g} · {}", c.hint) };
                                     (c.title.clone(), detail, Some(None))
                                 }
                                 Entry::Item(i) => match self.active.and_then(|a| self.cmds[a].steps.get(self.step)) {
@@ -327,8 +350,8 @@ impl Palette {
                                     ui.add_space(5.0);
                                 }
                                 let (icon, name) = match h {
-                                    Some(g) => (g.icon(), g.label()),
-                                    None => (Icon::History, "Recent"),
+                                    Some(g) => (g.icon(), g.display().to_string()),
+                                    None => (Icon::History, crate::i18n::tr("Recent").to_string()),
                                 };
                                 ui.horizontal(|ui| {
                                     ui.add(icons::image(ui.ctx(), icon, 13.0, theme::TEXT_DIM()));
@@ -395,11 +418,11 @@ impl Palette {
                     // what the keys do here
                     ui.add_space(4.0);
                     ui.separator();
-                    let esc = if matches!(view, View::List) { "close" } else { "back" };
-                    let run = if matches!(view, View::List) { "run" } else { "choose" };
+                    let esc = if matches!(view, View::List) { tr("close") } else { tr("back") };
+                    let run = if matches!(view, View::List) { tr("run") } else { tr("choose") };
                     ui.horizontal(|ui| {
                         let small = egui::TextStyle::Small.resolve(ui.style());
-                        for (k, what) in [("↑↓", "move"), ("↵", run), ("Esc", esc)] {
+                        for (k, what) in [("↑↓", tr("move")), ("↵", run), ("Esc", esc)] {
                             let (r, _) = ui.allocate_exact_size(vec2(keycaps_width(ui, k, &small), small.size + 6.0), Sense::hover());
                             keycaps_right(ui.painter(), r.right(), r.center().y, k, &small);
                             ui.label(RichText::new(what).small().color(theme::TEXT_DIM()));
@@ -454,8 +477,8 @@ impl Palette {
                         if q.is_empty() {
                             return Some((0, i));
                         }
-                        let full = format!("{} {} {}", c.group.label(), c.title, c.keywords);
-                        fuzzy(q, &c.title).map(|s| s + 40).max(fuzzy(q, &full)).map(|s| (s, i))
+                        let full = format!("{} {} {} {}", c.group.label(), c.group.display().to_string(), c.title, c.keywords);
+                        fuzzy(q, &c.title).max(fuzzy(q, c.key.split_once('/').map_or("", |k| k.1))).map(|s| s + 40).max(fuzzy(q, &full)).map(|s| (s, i))
                     })
                     .collect();
                 if q.is_empty() {

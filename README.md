@@ -19,6 +19,10 @@ Write Markdown notes on commits, branches, and tasks, and let AI agents read and
 
 ![Margin: a commit's diff with a note beside it](site/img/hero.webp)
 
+## Languages
+
+English, 한국어, 日本語 and 简体中文 (Settings → Appearance → Language; follows your system by default). Corrections and new languages are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md#translations).
+
 ## Light enough to leave open
 
 About **13 MB** to download, **near-zero CPU** when idle, and around **40 MB** of memory. Margin is written in Rust and drawn on the GPU, with no browser engine inside.

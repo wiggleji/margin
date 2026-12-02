@@ -12,6 +12,7 @@
 //! Within paired changed lines the changed words are highlighted; whitespace
 //! changes can be ignored (git -w); ⌥↑/⌥↓ jump between changes.
 
+use crate::i18n::tr;
 use crate::app::HunkOp;
 use crate::theme;
 use eframe::egui::{self, Align2, Color32, FontId, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
@@ -47,6 +48,15 @@ pub enum Section {
     Conflicted,
     Unstaged,
     Staged,
+}
+
+/// Row and section button names (English keys, shown with `tr_dyn`),
+/// spelled out here so the translation test sees them.
+#[cfg(test)]
+#[allow(dead_code)]
+fn row_button_texts() -> [String; 7] {
+    use crate::i18n::tr_dyn;
+    [tr_dyn("Stage"), tr_dyn("Unstage"), tr_dyn("Discard"), tr_dyn("Resolve…"), tr_dyn("Stage all"), tr_dyn("Discard all"), tr_dyn("Unstage all")]
 }
 
 /// Extra width inside the small row buttons (Stage, Discard, Stage all…)
@@ -283,7 +293,7 @@ fn diff_bar(ui: &mut Ui, n: usize, added: usize, removed: usize, collapsed_all: 
         if find.open {
             let mut done = false;
                 let w = (ui.available_width() * 0.35).clamp(110.0, 240.0);
-                let te = ui.add(egui::TextEdit::singleline(&mut find.query).hint_text("Find in diff").desired_width(w).id_salt("diff-find"));
+                let te = ui.add(egui::TextEdit::singleline(&mut find.query).hint_text(tr("Find in diff")).desired_width(w).id_salt("diff-find"));
                 if std::mem::take(&mut find.focus) {
                     te.request_focus();
                 }
@@ -298,7 +308,7 @@ fn diff_bar(ui: &mut Ui, n: usize, added: usize, removed: usize, collapsed_all: 
                 let (n, capped) = find.count();
                 let label = match (n, find.query.is_empty()) {
                     (_, true) => String::new(),
-                    (0, false) => "No matches".to_string(),
+                    (0, false) => tr("No matches").to_string(),
                     (n, _) => format!("{} of {n}{}", find.cur + 1, if capped { "+" } else { "" }),
                 };
                 if !label.is_empty() {
@@ -306,14 +316,14 @@ fn diff_bar(ui: &mut Ui, n: usize, added: usize, removed: usize, collapsed_all: 
                 }
                 use crate::widgets::{Glyph, icon_button};
                 if n > 0 {
-                    if icon_button(ui, Glyph::ArrowUp, "Previous match (⇧↵)").clicked() {
+                    if icon_button(ui, Glyph::ArrowUp, tr("Previous match (⇧↵)")).clicked() {
                         out.find_step = -1;
                     }
-                    if icon_button(ui, Glyph::ArrowDown, "Next match (↵)").clicked() {
+                    if icon_button(ui, Glyph::ArrowDown, tr("Next match (↵)")).clicked() {
                         out.find_step = 1;
                     }
                 }
-                if icon_button(ui, Glyph::Close, "Close (Esc)").clicked() {
+                if icon_button(ui, Glyph::Close, tr("Close (Esc)")).clicked() {
                     done = true;
                 }
                 ui.add_space(6.0);
@@ -322,8 +332,8 @@ fn diff_bar(ui: &mut Ui, n: usize, added: usize, removed: usize, collapsed_all: 
             }
         }
         if !stuck && !find.open {
-            let files = if narrow { format!("{n}") } else { format!("{n} file{}", if n == 1 { "" } else { "s" }) };
-            ui.label(egui::RichText::new(files).small().color(theme::TEXT_DIM())).on_hover_text(format!("{n} changed file{}", if n == 1 { "" } else { "s" }));
+            let files = if narrow { format!("{n}") } else { tfn!(n, "{n} file", "{n} files") };
+            ui.label(egui::RichText::new(files).small().color(theme::TEXT_DIM())).on_hover_text(tfn!(n, "{n} changed file", "{n} changed files"));
             // only the sides that changed
             if added > 0 {
                 ui.label(egui::RichText::new(format!("+{added}")).small().color(theme::ADDED()));
@@ -332,7 +342,7 @@ fn diff_bar(ui: &mut Ui, n: usize, added: usize, removed: usize, collapsed_all: 
                 ui.label(egui::RichText::new(format!("−{removed}")).small().color(theme::REMOVED()));
             }
         }
-        let fold_tip = if collapsed_all { "Expand all files" } else { "Collapse all files" };
+        let fold_tip = if collapsed_all { tr("Expand all files") } else { tr("Collapse all files") };
         if n > 1 && !stuck && !find.open && crate::widgets::icon_button(ui, crate::widgets::Glyph::Fold { fold: !collapsed_all }, fold_tip).clicked() {
             out.all = Some(!collapsed_all);
         }
@@ -344,13 +354,13 @@ fn diff_bar(ui: &mut Ui, n: usize, added: usize, removed: usize, collapsed_all: 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             use crate::widgets::{Glyph, Seg, icon_button, segmented};
             let key = if cfg!(target_os = "macos") { "⌘⇧↩" } else { "Ctrl+Shift+Enter" };
-            let tip = if focused { format!("Show the branches and history again ({key})") } else { format!("Focus on the diff: hide the branches and history ({key})") };
+            let tip = if focused { tf!("Show the branches and history again ({key})", key = key) } else { tf!("Focus on the diff: hide the branches and history ({key})", key = key) };
             if icon_button(ui, Glyph::Focus { on: focused }, &tip).clicked() {
                 out.focus = true;
             }
             ui.add_space(2.0);
             // (right-to-left: the segments are laid out left to right inside)
-            let layouts = [Seg::glyph(Glyph::Inline).tip("Inline"), Seg::glyph(Glyph::SideBySide).tip("Side by side")];
+            let layouts = [Seg::glyph(Glyph::Inline).tip(tr("Inline")), Seg::glyph(Glyph::SideBySide).tip(tr("Side by side"))];
             if let Some(i) = segmented(ui, &layouts, Some(prefs.split as usize)) {
                 out.split = Some(i == 1);
             }
@@ -358,23 +368,23 @@ fn diff_bar(ui: &mut Ui, n: usize, added: usize, removed: usize, collapsed_all: 
             // (while finding, the find box's own ↑↓ take the room)
             if !find.open {
                 let ws_tip = if prefs.ignore_ws {
-                    "Ignore whitespace: on\nChanges that only touch spaces, tabs or indentation are hidden (git diff -w). Click to show them."
+                    tr("Ignore whitespace: on\nChanges that only touch spaces, tabs or indentation are hidden (git diff -w). Click to show them.")
                 } else {
-                    "Ignore whitespace: off\nClick to hide changes that only touch spaces, tabs or indentation (git diff -w)."
+                    tr("Ignore whitespace: off\nClick to hide changes that only touch spaces, tabs or indentation (git diff -w).")
                 };
                 if crate::widgets::toggle_icon(ui, prefs.ignore_ws, Glyph::Whitespace, ws_tip).clicked() {
                     out.ws = Some(!prefs.ignore_ws);
                 }
                 ui.add_space(4.0);
                 let alt = if cfg!(target_os = "macos") { "⌥" } else { "Alt+" };
-                if icon_button(ui, Glyph::ArrowDown, &format!("Next change ({alt}↓)")).clicked() {
+                if icon_button(ui, Glyph::ArrowDown, &tf!("Next change ({alt}↓)", alt = alt)).clicked() {
                     out.nav = 1;
                 }
-                if icon_button(ui, Glyph::ArrowUp, &format!("Previous change ({alt}↑)")).clicked() {
+                if icon_button(ui, Glyph::ArrowUp, &tf!("Previous change ({alt}↑)", alt = alt)).clicked() {
                     out.nav = -1;
                 }
             }
-            if !find.open && icon_button(ui, Glyph::Search, &format!("Find in diff ({find_key} with the pointer over the diff)")).clicked() {
+            if !find.open && icon_button(ui, Glyph::Search, &tf!("Find in diff ({find_key} with the pointer over the diff)", find_key = find_key)).clicked() {
                 out.find_open = true;
             }
             if let (Some(t), true) = (title, stuck) {
@@ -917,7 +927,7 @@ impl DiffView {
         if self.loading && self.files.is_empty() {
             ui.horizontal(|ui| {
                 ui.add(egui::Spinner::new().size(12.0));
-                ui.weak("Loading diff…");
+                ui.weak(tr("Loading diff…"));
             });
             return events;
         }
@@ -927,9 +937,9 @@ impl DiffView {
         }
         if self.files.is_empty() {
             ui.horizontal(|ui| {
-                let none = if mode == DiffMode::Working { "No changes in the working directory." } else { "No changes." };
-                ui.weak(if prefs.ignore_ws { "No changes (ignoring whitespace)." } else { none });
-                if prefs.ignore_ws && ui.small_button("Show whitespace changes").clicked() {
+                let none = if mode == DiffMode::Working { tr("No changes in the working directory.") } else { tr("No changes.") };
+                ui.weak(if prefs.ignore_ws { tr("No changes (ignoring whitespace).") } else { none });
+                if prefs.ignore_ws && ui.small_button(tr("Show whitespace changes")).clicked() {
                     prefs.ignore_ws = false;
                 }
             });
@@ -955,7 +965,7 @@ impl DiffView {
             self.rebuild();
         }
         if self.truncated {
-            ui.colored_label(theme::ACCENT(), "Diff truncated (too large). Use the terminal for the full patch.");
+            ui.colored_label(theme::ACCENT(), tr("Diff truncated (too large). Use the terminal for the full patch."));
         }
 
         let mut nav: i32 = std::mem::take(&mut self.pending_nav);
@@ -1149,11 +1159,14 @@ impl DiffView {
                     let sense = if matches!(row, Row::File(_)) { Sense::click() } else { Sense::hover() };
                     let small = FontId::proportional(font.size - 1.0);
                     // A small button drawn at `x` in this row; returns (clicked, its width).
-                    let button = |ui: &mut Ui, x: f32, rect: Rect, text: &str| {
+                    // `key` (English) names the button; it's shown translated
+                    let button = |ui: &mut Ui, x: f32, rect: Rect, key: &str| {
+                        let text = crate::i18n::tr_dyn(key);
+                        let text = text.as_str();
                         let pad = ui.spacing().button_padding.x * 2.0 + ROW_BTN_PAD;
                         let bw = ui.fonts_mut(|f| f.layout_no_wrap(text.to_string(), small.clone(), Color32::WHITE).size().x) + pad;
                         let r = Rect::from_min_size(pos2(x, rect.center().y - (row_h - 4.0) / 2.0), vec2(bw, row_h - 4.0));
-                        let clicked = row_button(ui, r, base_id.with(("row-btn", i, text)), text, &small).clicked();
+                        let clicked = row_button(ui, r, base_id.with(("row-btn", i, key)), text, &small, key.starts_with("Discard")).clicked();
                         (clicked, bw)
                     };
                     let (rect, resp) = ui.allocate_exact_size(vec2(width, self.rh(i)), sense);
@@ -1163,7 +1176,7 @@ impl DiffView {
                     let p = ui.painter_at(rect);
                     match row {
                         Row::Section(sec) => {
-                            let (title, n) = if sec == Section::Staged { ("STAGED", n_staged) } else { ("UNSTAGED", n_unstaged) };
+                            let (title, n) = if sec == Section::Staged { (tr("STAGED"), n_staged) } else { (tr("UNSTAGED"), n_unstaged) };
                             let g = p.layout_no_wrap(format!("{title} ({n})"), small.clone(), theme::TEXT_DIM());
                             let gw = g.size().x;
                             p.galley(pos2(rect.left() + 6.0, rect.center().y - g.size().y / 2.0), g, theme::TEXT_DIM());
@@ -1205,10 +1218,10 @@ impl DiffView {
                             // except the usual case, modified, which needs none.
                             use crate::icons::Icon;
                             let status = match (&f.old_path, &f.new_path) {
-                                _ if sec == Section::Conflicted => Some((Icon::Alert, "Conflict", theme::ERROR())),
-                                (None, Some(_)) => Some((Icon::DiffAdded, "Added", theme::ADDED())),
-                                (Some(_), None) => Some((Icon::DiffRemoved, "Deleted", theme::REMOVED())),
-                                (Some(o), Some(n)) if o != n => Some((Icon::DiffRenamed, "Renamed", theme::lane(0))),
+                                _ if sec == Section::Conflicted => Some((Icon::Alert, tr("Conflict"), theme::ERROR())),
+                                (None, Some(_)) => Some((Icon::DiffAdded, tr("Added"), theme::ADDED())),
+                                (Some(_), None) => Some((Icon::DiffRemoved, tr("Deleted"), theme::REMOVED())),
+                                (Some(o), Some(n)) if o != n => Some((Icon::DiffRenamed, tr("Renamed"), theme::lane(0))),
                                 _ => None,
                             };
                             let mut x = rect.left() + 22.0;
@@ -1229,7 +1242,7 @@ impl DiffView {
                                 _ => &[],
                             };
                             let btn_pad = ui.spacing().button_padding.x * 2.0 + ROW_BTN_PAD;
-                            let buttons_w: f32 = row_buttons.iter().map(|l| ui.fonts_mut(|f| f.layout_no_wrap(l.to_string(), small.clone(), Color32::WHITE).size().x) + btn_pad + 6.0).sum();
+                            let buttons_w: f32 = row_buttons.iter().map(|l| ui.fonts_mut(|f| f.layout_no_wrap(crate::i18n::tr_dyn(l), small.clone(), Color32::WHITE).size().x) + btn_pad + 6.0).sum();
                             let count_cells: usize = [(f.added, 1), (f.removed, 1)].iter().filter(|(n, _)| *n > 0).map(|(n, _)| n.to_string().len() + 2).sum();
                             let avail = rect.right() - 6.0 - buttons_w - count_cells as f32 * char_w - 18.0 - x;
                             let max_cells = (avail / char_w).floor().max(6.0) as usize;
@@ -1284,7 +1297,7 @@ impl DiffView {
                                 let mut bx = rect.right() - 6.0;
                                 for &l in labels.iter().rev() {
                                     let pad = ui.spacing().button_padding.x * 2.0 + ROW_BTN_PAD;
-                                    let bw = ui.fonts_mut(|f| f.layout_no_wrap(l.to_string(), small.clone(), Color32::WHITE).size().x) + pad;
+                                    let bw = ui.fonts_mut(|f| f.layout_no_wrap(crate::i18n::tr_dyn(l), small.clone(), Color32::WHITE).size().x) + pad;
                                     bx -= bw;
                                     if button(ui, bx, rect, l).0 {
                                         events.push(match l {
@@ -1308,51 +1321,51 @@ impl DiffView {
                             resp.context_menu(|ui| {
                                 match sec {
                                     Section::Conflicted => {
-                                        if ui.button("Resolve…").clicked() {
+                                        if ui.button(tr("Resolve…")).clicked() {
                                             events.push(DiffEvent::Resolve(path.clone()));
                                             ui.close();
                                         }
-                                        if ui.button("Mark resolved as it is").clicked() {
+                                        if ui.button(tr("Mark resolved as it is")).clicked() {
                                             events.push(DiffEvent::Stage(vec![path.clone()]));
                                             ui.close();
                                         }
                                     }
                                     Section::Unstaged => {
-                                        if ui.button("Stage").clicked() {
+                                        if ui.button(tr("Stage")).clicked() {
                                             events.push(DiffEvent::Stage(vec![path.clone()]));
                                             ui.close();
                                         }
-                                        if ui.button("Stash this file…").clicked() {
+                                        if ui.button(tr("Stash this file…")).clicked() {
                                             events.push(DiffEvent::Stash(vec![path.clone()]));
                                             ui.close();
                                         }
-                                        if sec == Section::Unstaged && ui.button("Discard changes…").clicked() {
+                                        if sec == Section::Unstaged && ui.button(tr("Discard changes…")).clicked() {
                                             events.push(DiffEvent::Discard(vec![path.clone()]));
                                             ui.close();
                                         }
                                     }
                                     Section::Staged => {
-                                        if ui.button("Unstage").clicked() {
+                                        if ui.button(tr("Unstage")).clicked() {
                                             events.push(DiffEvent::Unstage(vec![path.clone()]));
                                             ui.close();
                                         }
-                                        if ui.button("Stash this file…").clicked() {
+                                        if ui.button(tr("Stash this file…")).clicked() {
                                             events.push(DiffEvent::Stash(vec![path.clone()]));
                                             ui.close();
                                         }
                                     }
                                     Section::Commit => {}
                                 }
-                                if ui.button("Copy path").clicked() {
+                                if ui.button(tr("Copy path")).clicked() {
                                     events.push(DiffEvent::CopyPath(path.clone()));
                                     ui.close();
                                 }
                                 ui.separator();
-                                if ui.button("File history").on_hover_text("Every commit that changed this file").clicked() {
+                                if ui.button(tr("File history")).on_hover_text(tr("Every commit that changed this file")).clicked() {
                                     events.push(DiffEvent::FileHistory { path: path.clone(), blame: false });
                                     ui.close();
                                 }
-                                if ui.button("Blame").on_hover_text("Who last changed each line").clicked() {
+                                if ui.button(tr("Blame")).on_hover_text(tr("Who last changed each line")).clicked() {
                                     events.push(DiffEvent::FileHistory { path: path.clone(), blame: true });
                                     ui.close();
                                 }
@@ -1363,11 +1376,11 @@ impl DiffView {
                         Row::Note(fi) => {
                             let f = &self.files[fi];
                             let msg = if self.sections.get(fi) == Some(&Section::Conflicted) {
-                                "Merge conflict: click to resolve it"
+                                tr("Merge conflict: click to resolve it")
                             } else if f.binary {
-                                "Binary file"
+                                tr("Binary file")
                             } else {
-                                "No content changes (mode / rename only)"
+                                tr("No content changes (mode / rename only)")
                             };
                             p.text(pos2(rect.left() + gutter, rect.center().y), Align2::LEFT_CENTER, msg, font.clone(), theme::TEXT_DIM());
                         }
@@ -1382,27 +1395,26 @@ impl DiffView {
                             // take just those ("Stage 2 lines"), as in Sublime Merge.
                             let picked = self.selected_lines(fi, hi);
                             let n = picked.len();
-                            let lines = |verb: &str| format!("{verb} {n} selected line{}", if n == 1 { "" } else { "s" });
                             // Hunks of a `-w` diff don't match the file: no staging from them.
                             let ops: Vec<(HunkOp, String, &str)> = match self.sections.get(fi) {
                                 _ if ws_on => vec![],
                                 Some(Section::Unstaged) if n > 0 => vec![
-                                    (HunkOp::Stage, lines("Stage"), "Stage the selected changed lines only"),
-                                    (HunkOp::Discard, lines("Discard"), "Undo the selected changed lines in the file"),
+                                    (HunkOp::Stage, tfn!(n, "Stage {n} selected line", "Stage {n} selected lines"), tr("Stage the selected changed lines only")),
+                                    (HunkOp::Discard, tfn!(n, "Discard {n} selected line", "Discard {n} selected lines"), tr("Undo the selected changed lines in the file")),
                                 ],
-                                Some(Section::Staged) if n > 0 => vec![(HunkOp::Unstage, lines("Unstage"), "Unstage the selected changed lines only")],
+                                Some(Section::Staged) if n > 0 => vec![(HunkOp::Unstage, tfn!(n, "Unstage {n} selected line", "Unstage {n} selected lines"), tr("Unstage the selected changed lines only"))],
                                 Some(Section::Unstaged) => vec![
-                                    (HunkOp::Stage, "Stage hunk".into(), "Stage this hunk (select lines to stage just those)"),
-                                    (HunkOp::Discard, "Discard".into(), "Undo this hunk in the file (select lines to discard just those)"),
+                                    (HunkOp::Stage, tr("Stage hunk").into(), tr("Stage this hunk (select lines to stage just those)")),
+                                    (HunkOp::Discard, tr("Discard").into(), tr("Undo this hunk in the file (select lines to discard just those)")),
                                 ],
-                                Some(Section::Staged) => vec![(HunkOp::Unstage, "Unstage hunk".into(), "Unstage this hunk (select lines to unstage just those)")],
+                                Some(Section::Staged) => vec![(HunkOp::Unstage, tr("Unstage hunk").into(), tr("Unstage this hunk (select lines to unstage just those)"))],
                                 _ => vec![],
                             };
                             for (op, text, tip) in &ops {
                                 let pad = ui.spacing().button_padding.x * 2.0 + ROW_BTN_PAD;
                                 let bw = ui.fonts_mut(|f| f.layout_no_wrap(text.to_string(), small.clone(), Color32::WHITE).size().x) + pad;
                                 let r = Rect::from_min_size(pos2(x, rect.top() + 2.0), vec2(bw, row_h - 4.0));
-                                let btn = row_button(ui, r, base_id.with(("hunk-btn", i, *op as u8)), text, &small).on_hover_text(*tip);
+                                let btn = row_button(ui, r, base_id.with(("hunk-btn", i, *op as u8)), text, &small, *op == HunkOp::Discard).on_hover_text(*tip);
                                 if btn.clicked() {
                                     events.push(DiffEvent::Hunk(DiffAction { file: fi, hunk: hi, op: *op, lines: picked.clone() }));
                                 }
@@ -1527,11 +1539,11 @@ impl DiffView {
                         }
                         let has_sel = self.sel.is_some_and(|s| s.side == side && s.a != s.b);
                         resp.context_menu(|ui| {
-                            if ui.add_enabled(has_sel, egui::Button::new("Copy")).clicked() {
+                            if ui.add_enabled(has_sel, egui::Button::new(tr("Copy"))).clicked() {
                                 copy_now = true;
                                 ui.close();
                             }
-                            if ui.button("Copy line").clicked() {
+                            if ui.button(tr("Copy line")).clicked() {
                                 let line = &self.files[t.line.0].hunks[t.line.1].lines[t.line.2].text;
                                 ui.ctx().copy_text(line.clone());
                                 ui.close();
@@ -1695,7 +1707,7 @@ impl DiffView {
                         if resp.hovered() {
                             page.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                         }
-                        if resp.on_hover_text("Comment on this line").clicked() {
+                        if resp.on_hover_text(tr("Comment on this line")).clicked() {
                             new_comment = Some((self.files[fi].display_path().to_string(), u64::from(n), old));
                         }
                     }
@@ -1735,7 +1747,7 @@ impl DiffView {
                     } else if hr.hovered() {
                         page.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                     }
-                    if t.id != DRAFT && hr.on_hover_text(if open_t { "Fold this thread" } else { "Show this thread" }).clicked() {
+                    if t.id != DRAFT && hr.on_hover_text(if open_t { tr("Fold this thread") } else { tr("Show this thread") }).clicked() {
                         thread_toggle = Some(ti);
                     }
                     // footer links: Reply · Resolve · Open on GitHub
@@ -1752,10 +1764,10 @@ impl DiffView {
                         }
                         let tip = match k {
                             CardAct::Link => t.comments.first().map_or(String::new(), |c| c.3.clone()),
-                            CardAct::Reply => "Reply to this thread".into(),
-                            CardAct::Resolve if t.resolved => "Reopen this conversation".into(),
-                            CardAct::Resolve => "Mark this conversation as resolved".into(),
-                            CardAct::Remove => "Take this comment out of your review".into(),
+                            CardAct::Reply => tr("Reply to this thread").into(),
+                            CardAct::Resolve if t.resolved => tr("Reopen this conversation").into(),
+                            CardAct::Resolve => tr("Mark this conversation as resolved").into(),
+                            CardAct::Remove => tr("Take this comment out of your review").into(),
                             _ => String::new(),
                         };
                         if resp.on_hover_text(tip).clicked() {
@@ -1771,7 +1783,7 @@ impl DiffView {
                         let emoji_open = crate::emoji::keys(page, te_id, &reply_text);
                         let te = egui::TextEdit::multiline(&mut reply_text)
                             .id(te_id)
-                            .hint_text(if t.id == DRAFT { "Leave a comment…  (⌘↩ sends, @ to mention, : for emoji)" } else { "Reply…  (⌘↩ sends, @ to mention, : for emoji)" })
+                            .hint_text(if t.id == DRAFT { tr("Leave a comment…  (⌘↩ sends, @ to mention, : for emoji)") } else { tr("Reply…  (⌘↩ sends, @ to mention, : for emoji)") })
                             .font(egui::TextStyle::Body)
                             .desired_width(ew)
                             // the height the card made room for (it grows with the text)
@@ -1810,9 +1822,9 @@ impl DiffView {
                         }
                         let mut bui = page.new_child(egui::UiBuilder::new().max_rect(br).layout(egui::Layout::right_to_left(egui::Align::Center)));
                         let can = !busy && !reply_text.trim().is_empty();
-                        let comment = bui.add_enabled_ui(can, |ui| crate::widgets::primary_button(ui, if busy { "Sending…" } else { "Comment" })).inner.clicked();
+                        let comment = bui.add_enabled_ui(can, |ui| crate::widgets::primary_button(ui, if busy { tr("Sending…") } else { tr("Comment") })).inner.clicked();
                         bui.add_space(4.0);
-                        let cancel_b = bui.add_enabled(!busy, egui::Button::new("Cancel")).clicked();
+                        let cancel_b = bui.add_enabled(!busy, egui::Button::new(tr("Cancel"))).clicked();
                         if (comment || send) && can {
                             thread_act = Some((ti, CardAct::Send));
                         } else if cancel || cancel_b {
@@ -1857,7 +1869,7 @@ impl DiffView {
                             if resp.hovered() {
                                 page.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                             }
-                            if resp.on_hover_text(format!("{path}\nClick to go to the top of this file")).clicked() {
+                            if resp.on_hover_text(tf!("{path}\nClick to go to the top of this file", path = path)).clicked() {
                                 sticky_jump = Some(rows_y + self.ry(hr) - bar_h);
                             }
                         }
@@ -2061,9 +2073,8 @@ fn file_row_scale() -> f32 {
 /// egui button would be taller than a row with a large font and spill into
 /// the next one). Discarding throws work away, so those buttons look
 /// different from Stage / Unstage: red text on a faint red tint.
-fn row_button(ui: &mut Ui, r: Rect, id: egui::Id, text: &str, font: &FontId) -> egui::Response {
+fn row_button(ui: &mut Ui, r: Rect, id: egui::Id, text: &str, font: &FontId, danger: bool) -> egui::Response {
     let resp = ui.interact(r, id, Sense::click());
-    let danger = text.starts_with("Discard");
     let hot = resp.hovered() || resp.has_focus();
     // Neutral buttons: the page colour with a thin outline, so they stand
     // out from the (darker) row in light and dark themes alike.
@@ -2104,7 +2115,7 @@ fn hunk_label(header: &str) -> (String, String) {
         (Some((s, n)), _) => (s, n),
         _ => return (header.to_string(), String::new()),
     };
-    let range = if n <= 1 { format!("Line {start}") } else { format!("Lines {start}–{}", start + n - 1) };
+    let range = if n <= 1 { tf!("Line {start}", start = start) } else { tf!("Lines {start}–{end}", start = start, end = start + n - 1) };
     (range, ctx)
 }
 
@@ -2135,17 +2146,17 @@ fn layout_thread(ui: &Ui, t: &InlineThread, w: f32, open: bool, state: ThreadSta
     let n = t.comments.len();
     let pending = t.id.starts_with(PENDING);
     let status = match (t.resolved, t.outdated) {
-        _ if pending => "Pending",
-        (true, _) => "Resolved",
-        (false, true) => "Outdated",
-        _ => "Review",
+        _ if pending => tr("Pending"),
+        (true, _) => tr("Resolved"),
+        (false, true) => tr("Outdated"),
+        _ => tr("Review"),
     };
     // header: "Review · 3 comments" (folded: also the first comment's start)
-    let mut head = format!("{status} · {n} comment{}", if n == 1 { "" } else { "s" });
+    let mut head = tfn!(n, "{status} · {n} comment", "{status} · {n} comments", status = status);
     let draft = t.id == DRAFT;
     if draft {
         let side = if t.old_side { " (before)" } else { "" };
-        head = format!("New comment · {}:{}{side}", t.path.rsplit('/').next().unwrap_or(&t.path), t.line);
+        head = tf!("New comment · {file}:{line}{side}", file = t.path.rsplit('/').next().unwrap_or(&t.path), line = t.line, side = side);
     } else if !open {
         if let Some((a, b, _, _)) = t.comments.first() {
             let first: String = b.lines().next().unwrap_or("").chars().take(80).collect();
@@ -2198,17 +2209,17 @@ fn layout_thread(ui: &Ui, t: &InlineThread, w: f32, open: bool, state: ThreadSta
     };
     let can_write = !t.id.is_empty() && !draft && !pending;
     if pending {
-        link_item("Remove", Some(CardAct::Remove), theme::ACCENT(), &mut items, &mut x);
+        link_item(tr("Remove"), Some(CardAct::Remove), theme::ACCENT(), &mut items, &mut x);
     } else if busy {
-        link_item("Working…", None, theme::TEXT_DIM(), &mut items, &mut x);
+        link_item(tr("Working…"), None, theme::TEXT_DIM(), &mut items, &mut x);
     } else if can_write {
         if !replying {
-            link_item("Reply", Some(CardAct::Reply), theme::ACCENT(), &mut items, &mut x);
+            link_item(tr("Reply"), Some(CardAct::Reply), theme::ACCENT(), &mut items, &mut x);
         }
-        link_item(if t.resolved { "Unresolve" } else { "Resolve" }, Some(CardAct::Resolve), theme::ACCENT(), &mut items, &mut x);
+        link_item(if t.resolved { tr("Unresolve") } else { tr("Resolve") }, Some(CardAct::Resolve), theme::ACCENT(), &mut items, &mut x);
     }
     if !t.comments.is_empty() && !pending {
-        link_item("Open on GitHub ↗", Some(CardAct::Link), theme::ACCENT(), &mut items, &mut x);
+        link_item(tr("Open on GitHub ↗"), Some(CardAct::Link), theme::ACCENT(), &mut items, &mut x);
     }
     if fh > 0.0 {
         y += fh + 10.0;

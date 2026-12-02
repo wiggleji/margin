@@ -9,6 +9,7 @@
 //! after a confirmation (it goes to the notes trash folder). Notes open in Preview;
 //! Edit and Split (editor + live preview) have a formatting toolbar.
 
+use crate::i18n::tr;
 use crate::app::{Action, RepoView, Sel};
 use crate::icons::Icon;
 use crate::markdown_view::{self, MdAction};
@@ -251,16 +252,16 @@ pub fn show(
     let tab_before = rv.editor.tab;
     ui.horizontal_wrapped(|ui| {
         use crate::widgets::{Glyph, Seg, icon_button, segmented};
-        let tip = if prefs.notes_collapsed { "Show the note" } else { "Collapse to this row" };
+        let tip = if prefs.notes_collapsed { tr("Show the note") } else { tr("Collapse to this row") };
         if icon_button(ui, Glyph::Chevron { open: !prefs.notes_collapsed }, tip).clicked() {
             prefs.notes_collapsed = !prefs.notes_collapsed;
             let _ = margin_core::config::save_state(prefs);
         }
         // Move the panel to the other column (under the history / under the details).
         let (to_right, tip) = if prefs.notes_under_history {
-            (true, "Move notes under the commit details")
+            (true, tr("Move notes under the commit details"))
         } else {
-            (false, "Move notes under the branches and history")
+            (false, tr("Move notes under the branches and history"))
         };
         if icon_button(ui, Glyph::Dock { to_right }, tip).clicked() {
             actions.push(Action::ToggleNotesDock);
@@ -272,25 +273,25 @@ pub fn show(
         let mut tabs: Vec<(NoteTab, Seg)> = vec![];
         if let Some(id) = &commit_id {
             let has = rv.has_note(&NoteTarget::Commit(id.clone()));
-            let seg = Seg::new(Some(Icon::GitCommit), format!("Commit {}", &id[..7.min(id.len())]))
-                .tip("Note on this commit. It stays with this exact commit (after a rebase or amend, with the old one).");
+            let seg = Seg::new(Some(Icon::GitCommit), tf!("Commit {sha}", sha = &id[..7.min(id.len())]))
+                .tip(tr("Note on this commit. It stays with this exact commit (after a rebase or amend, with the old one)."));
             tabs.push((NoteTab::Commit, note_mark(seg, has)));
         }
         if let Some(b) = &branch {
             let has = rv.has_note(&NoteTarget::Branch(b.clone()));
-            let seg = Seg::new(Some(Icon::GitBranch), format!("Branch {b}")).tip("Note on this branch. It follows the branch through rebase, amend and rename.");
+            let seg = Seg::new(Some(Icon::GitBranch), tf!("Branch {b}", b = b)).tip(tr("Note on this branch. It follows the branch through rebase, amend and rename."));
             tabs.push((NoteTab::Branch, note_mark(seg, has)));
         }
         if let Some(p) = &pr {
             // "PR ◯ #42", the number coloured by readiness
-            let seg = Seg::new(None, "PR")
+            let seg = Seg::new(None, tr("PR"))
                 .mark(Icon::Github, Some(format!("#{}", p.number)), crate::pr_view::tone_color(p.readiness().1))
                 .tip(format!("{} · {}", p.title, p.readiness().0));
             tabs.push((NoteTab::Pr, seg));
         }
         if let Some(p) = rv.pinned_note.clone() {
             let detached = rv.detached.iter().any(|d| d.note == p);
-            let text = if detached { format!("Detached {}", short_target(&p)) } else { short_target(&p) };
+            let text = if detached { tf!("Detached {target}", target = short_target(&p)) } else { short_target(&p) };
             tabs.push((NoteTab::Pinned, Seg::new(Some(Icon::Note), text)));
         }
         let sel = tabs.iter().position(|(t, _)| *t == rv.editor.tab);
@@ -303,7 +304,7 @@ pub fn show(
                 let _ = margin_core::config::save_state(prefs);
             }
         }
-        if rv.pinned_note.is_some() && ui.small_button("×").on_hover_text("Close this note").clicked() {
+        if rv.pinned_note.is_some() && ui.small_button("×").on_hover_text(tr("Close this note")).clicked() {
             rv.pinned_note = None;
             if rv.editor.tab == NoteTab::Pinned {
                 rv.editor.tab = NoteTab::Branch;
@@ -385,15 +386,15 @@ pub fn show(
             let id = e.id.clone();
             egui::Frame::new().fill(theme::HUNK_BG()).inner_margin(6.0).corner_radius(3.0).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(format!(
-                        "Re-attached automatically from {} (same change, git patch-id) · {}.",
-                        &from[..8.min(from.len())],
-                        margin_core::format_local(e.at)
+                    ui.label(RichText::new(tf!(
+                        "Re-attached automatically from {sha} (same change, git patch-id) · {when}.",
+                        sha = &from[..8.min(from.len())],
+                        when = margin_core::format_local(e.at)
                     )).color(theme::TEXT_DIM()));
-                    if ui.small_button("Undo").on_hover_text("Move the note back to the old commit and restore this one").clicked() {
+                    if ui.small_button(tr("Undo")).on_hover_text(tr("Move the note back to the old commit and restore this one")).clicked() {
                         actions.push(Action::UndoReattach(id.clone()));
                     }
-                    if ui.small_button("Keep").on_hover_text("Looks right — stop offering undo").clicked() {
+                    if ui.small_button(tr("Keep")).on_hover_text(tr("Looks right — stop offering undo")).clicked() {
                         actions.push(Action::KeepReattach(id.clone()));
                     }
                 });
@@ -407,23 +408,23 @@ pub fn show(
             let from = d.note.clone();
             egui::Frame::new().fill(theme::HUNK_BG()).inner_margin(6.0).corner_radius(3.0).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(format!("Detached: {}.", d.reason.describe())).color(theme::ACCENT()));
+                    ui.label(RichText::new(tf!("Detached: {reason}.", reason = d.reason.describe())).color(theme::ACCENT()));
                     if let Some(sj) = &d.subject {
-                        ui.label(RichText::new(format!("Was: “{sj}”")).color(theme::TEXT_DIM()));
+                        ui.label(RichText::new(tf!("Was: “{sj}”", sj = sj)).color(theme::TEXT_DIM()));
                     }
                     if !d.candidates.is_empty() {
-                        ui.label(RichText::new("Same change found in:").color(theme::TEXT_DIM()));
+                        ui.label(RichText::new(tr("Same change found in:")).color(theme::TEXT_DIM()));
                         for c in &d.candidates {
-                            if ui.small_button(&c[..8.min(c.len())]).on_hover_text("Attach the note to this commit").clicked() {
+                            if ui.small_button(&c[..8.min(c.len())]).on_hover_text(tr("Attach the note to this commit")).clicked() {
                                 actions.push(Action::MoveNote { from: from.clone(), to: format!("commit:{c}") });
                             }
                         }
                     }
-                    if ui.small_button("Re-attach…").clicked() {
+                    if ui.small_button(tr("Re-attach…")).clicked() {
                         actions.push(Action::ReattachDialog(from.clone()));
                     }
-                    if ui.small_button("Delete…").clicked() {
-                        actions.push(Action::Confirm { msg: format!("Delete note {from}?"), action: Box::new(Action::DeleteNote(from.clone())) });
+                    if ui.small_button(tr("Delete…")).clicked() {
+                        actions.push(Action::Confirm { msg: tf!("Delete note {from}?", from = from), action: Box::new(Action::DeleteNote(from.clone())) });
                     }
                 });
             });
@@ -433,8 +434,8 @@ pub fn show(
     let ed = &mut rv.editor;
     if ed.target.is_none() {
         ui.weak(match ed.tab {
-            NoteTab::Branch => "Detached HEAD — no branch to attach notes to.",
-            _ => "Nothing selected.",
+            NoteTab::Branch => tr("Detached HEAD — no branch to attach notes to."),
+            _ => tr("Nothing selected."),
         });
         return;
     }
@@ -442,13 +443,13 @@ pub fn show(
     if ed.external {
         egui::Frame::new().fill(theme::REMOVED_BG()).inner_margin(6.0).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.label("This note was changed elsewhere (another agent or window) while you were editing.");
-                if ui.button("Load theirs").clicked() {
+                ui.label(tr("This note was changed elsewhere (another agent or window) while you were editing."));
+                if ui.button(tr("Load theirs")).clicked() {
                     if let Some(t) = ed.target.clone() {
                         ed.load(t, &rv.notes);
                     }
                 }
-                if ui.button("Keep mine (overwrite)").clicked() {
+                if ui.button(tr("Keep mine (overwrite)")).clicked() {
                     ed.force_save(&rv.notes);
                 }
             });
@@ -491,14 +492,14 @@ pub fn show(
     if ed.preview {
         egui::ScrollArea::vertical().id_salt("note_scroll").auto_shrink([false, false]).show(ui, |ui| {
             if ed.text.trim().is_empty() {
-                if ui.link("Empty note — click to write").clicked() {
+                if ui.link(tr("Empty note — click to write")).clicked() {
                     ed.preview = false;
                     ed.focus_next = true;
                 }
                 return;
             }
             let resp = preview(ui, ed, &rv.notes, actions);
-            let resp = resp.interact(egui::Sense::click()).on_hover_text_at_pointer("Double-click to edit");
+            let resp = resp.interact(egui::Sense::click()).on_hover_text_at_pointer(tr("Double-click to edit"));
             if resp.double_clicked() {
                 ed.preview = false;
                 ed.focus_next = true;
@@ -511,7 +512,7 @@ pub fn show(
             });
             egui::ScrollArea::vertical().id_salt("note_split_preview").auto_shrink([false, false]).show(&mut cols[1], |ui| {
                 if ed.text.trim().is_empty() {
-                    ui.weak("Preview");
+                    ui.weak(tr("Preview"));
                 } else {
                     preview(ui, ed, &rv.notes, actions);
                 }
@@ -539,21 +540,21 @@ pub fn show(
 /// the panel's space.
 fn empty_state(ui: &mut Ui, rv: &mut RepoView) {
     let what = match &rv.editor.target {
-        Some(NoteTarget::Commit(_)) => "this commit",
-        Some(NoteTarget::Branch(_)) => "this branch",
-        Some(NoteTarget::Task(_)) => "this task",
-        _ => "this",
+        Some(NoteTarget::Commit(_)) => tr("No note on this commit yet"),
+        Some(NoteTarget::Branch(_)) => tr("No note on this branch yet"),
+        Some(NoteTarget::Task(_)) => tr("No note on this task yet"),
+        _ => tr("No note yet"),
     };
     let avail = ui.available_height();
     // (text, two lines and a button: about this tall)
     let need = ui.spacing().interact_size.y * 3.0 + 36.0;
     ui.add_space(((avail - need) / 2.0).max(6.0));
     ui.vertical_centered(|ui| {
-        ui.label(RichText::new(format!("No note on {what} yet")).strong());
+        ui.label(RichText::new(what).strong());
         ui.add_space(2.0);
-        ui.label(RichText::new("Plans, decisions, review notes, links: plain Markdown that stays with it. Agents can write here too (MCP).").small().color(theme::TEXT_DIM()));
+        ui.label(RichText::new(tr("Plans, decisions, review notes, links: plain Markdown that stays with it. Agents can write here too (MCP).")).small().color(theme::TEXT_DIM()));
         ui.add_space(8.0);
-        if crate::widgets::primary_button(ui, "Write note").clicked() {
+        if crate::widgets::primary_button(ui, tr("Write note")).clicked() {
             rv.editor.preview = false;
             rv.editor.focus_next = true;
         }
@@ -592,7 +593,7 @@ fn grip(ui: &mut Ui, prefs: &mut margin_core::config::State, panel_h: f32) {
     if resp.drag_stopped() || resp.double_clicked() {
         let _ = margin_core::config::save_state(prefs);
     }
-    resp.on_hover_text("Drag to resize · double-click to collapse");
+    resp.on_hover_text(tr("Drag to resize · double-click to collapse"));
 }
 
 /// The Markdown editor, filling the space it's given.
@@ -615,7 +616,7 @@ fn editor(ui: &mut Ui, ed: &mut NoteEditor, now: f64) {
         .min_size(ui.available_size())
         .margin(egui::vec2(14.0, 12.0))
         .lock_focus(true)
-        .hint_text("Write in Markdown: ## heading, **bold**, - list, - [ ] task, `code`, [link](https://…).\nEsc or ⌘↩ when you're done. Agents can edit this note too, via MCP.")
+        .hint_text(tr("Write in Markdown: ## heading, **bold**, - list, - [ ] task, `code`, [link](https://…).\nEsc or ⌘↩ when you're done. Agents can edit this note too, via MCP."))
         .layouter(&mut layouter)
         .id(edit_id())
         .show(ui);
@@ -726,9 +727,9 @@ fn toolbar(
     let modes = |ui: &mut Ui, rv: &mut RepoView, prefs: &mut margin_core::config::State, done: &mut bool| {
         use crate::widgets::Seg;
         let modes = [
-            Seg::new(None, "Editor").tip("Write Markdown (double-click the note to start)"),
-            Seg::new(None, "Split").tip("Editor and live preview side by side"),
-            Seg::new(None, "Preview").tip("The note as it reads (Esc or ⌘↩ from the editor)"),
+            Seg::new(None, tr("Editor")).tip(tr("Write Markdown (double-click the note to start)")),
+            Seg::new(None, tr("Split")).tip(tr("Editor and live preview side by side")),
+            Seg::new(None, tr("Preview")).tip(tr("The note as it reads (Esc or ⌘↩ from the editor)")),
         ];
         let cur = if rv.editor.preview { 2 } else if prefs.notes_split { 1 } else { 0 };
         match crate::widgets::segmented(ui, &modes, Some(cur)) {
@@ -742,7 +743,7 @@ fn toolbar(
             None => {}
         }
         ui.add_space(4.0);
-        if ui.button("+ Entry").on_hover_text(format!("Add a dated entry at the end (### {} · {author})", margin_core::format_local(margin_core::time_now()))).clicked() {
+        if ui.button(tr("+ Entry")).on_hover_text(tf!("Add a dated entry at the end (### {date} · {author})", date = margin_core::format_local(margin_core::time_now()), author = author)).clicked() {
             add_entry(&mut rv.editor, author, now);
             rv.editor.focus_next = true;
         }
@@ -758,12 +759,12 @@ fn toolbar(
                 0 => save_state(ui, rv, actions, rtl),
                 2 => more_menu(ui, rv, actions),
                 _ if editing => {
-                    if crate::widgets::primary_button(ui, "Done").on_hover_text("Save and show the note (Esc or ⌘↩)").clicked() {
+                    if crate::widgets::primary_button(ui, tr("Done")).on_hover_text(tr("Save and show the note (Esc or ⌘↩)")).clicked() {
                         *done = true;
                     }
                 }
                 _ => {
-                    if crate::widgets::primary_button(ui, "Edit").on_hover_text("Write in this note (or double-click it)").clicked() {
+                    if crate::widgets::primary_button(ui, tr("Edit")).on_hover_text(tr("Write in this note (or double-click it)")).clicked() {
                         rv.editor.preview = false;
                         rv.editor.focus_next = true;
                     }
@@ -825,18 +826,18 @@ fn save_state(ui: &mut Ui, rv: &RepoView, actions: &mut Vec<Action>, rtl: bool) 
     use margin_core::sync::RepoSync;
     let ed = &rv.editor;
     let (txt, color, tip) = if ed.error.is_some() || !ed.violations.is_empty() {
-        ("Can't save", theme::ERROR(), "Fix the problem shown above the note")
+        (tr("Can't save"), theme::ERROR(), tr("Fix the problem shown above the note"))
     } else if ed.dirty {
-        ("Saving…", theme::ACCENT(), "Saved automatically a moment after you stop typing")
+        (tr("Saving…"), theme::ACCENT(), tr("Saved automatically a moment after you stop typing"))
     } else {
-        ("Saved", theme::ADDED(), "Saved in .git/margin/notes")
+        (tr("Saved"), theme::ADDED(), tr("Saved in .git/margin/notes"))
     };
     let sync = match &rv.sync_state {
         RepoSync::Active { .. } => match &rv.sync.lock().unwrap().last {
-            Some((_, Err(_))) => Some(("sync failed", theme::ERROR())),
+            Some((_, Err(_))) => Some((tr("sync failed"), theme::ERROR())),
             _ => Some(("synced", theme::TEXT_DIM())),
         },
-        RepoSync::NoFolder => Some(("sync: no folder", theme::ACCENT())),
+        RepoSync::NoFolder => Some((tr("sync: no folder"), theme::ACCENT())),
         RepoSync::Off => None,
     };
     let mut parts: Vec<u8> = vec![0, 1];
@@ -877,19 +878,19 @@ fn ui_scale(ui: &Ui) -> f32 {
 fn more_menu(ui: &mut Ui, rv: &RepoView, actions: &mut Vec<Action>) {
     let ed = &rv.editor;
     let resp = ui.add(egui::Button::new(crate::icons::image(ui.ctx(), Icon::KebabHorizontal, 14.0, theme::TEXT_DIM())).frame(false).min_size(egui::vec2(26.0, 24.0)));
-    let resp = resp.on_hover_text("More");
+    let resp = resp.on_hover_text(tr("More"));
     egui::Popup::menu(&resp).show(|ui| {
         ui.set_min_width(200.0);
         let saved = !ed.base_version.is_empty();
-        let label = RichText::new("Delete note…").color(if saved { theme::ERROR() } else { theme::TEXT_DIM() });
+        let label = RichText::new(tr("Delete note…")).color(if saved { theme::ERROR() } else { theme::TEXT_DIM() });
         if let Some(t) = ed.target.clone()
             && ui.add_enabled(saved, egui::Button::new(label)).clicked()
         {
             actions.push(Action::Confirm {
-                msg: format!(
-                    "Delete the note on {}?\n\nIt's moved to the notes trash folder ({}), so it can still be recovered from there.",
-                    short_target(&t),
-                    ".git/margin/notes/.trash"
+                msg: tf!(
+                    "Delete the note on {target}?\n\nIt's moved to the notes trash folder ({folder}), so it can still be recovered from there.",
+                    target = short_target(&t),
+                    folder = ".git/margin/notes/.trash"
                 ),
                 action: Box::new(Action::DeleteNote(t)),
             });
@@ -933,9 +934,9 @@ fn apply_format(ctx: &egui::Context, ed: &mut NoteEditor, f: crate::note_format:
 /// "commit 1a2b3c4" / "branch feat/x" / "task PROJ-1".
 pub fn short_target(t: &NoteTarget) -> String {
     match t {
-        NoteTarget::Commit(c) => format!("commit {}", &c[..7.min(c.len())]),
-        NoteTarget::Branch(b) => format!("branch {b}"),
-        NoteTarget::Task(k) => format!("task {k}"),
+        NoteTarget::Commit(c) => tf!("commit {sha}", sha = &c[..7.min(c.len())]),
+        NoteTarget::Branch(b) => tf!("branch {b}", b = b),
+        NoteTarget::Task(k) => tf!("task {k}", k = k),
         NoteTarget::Repo => "repo".into(),
     }
 }
@@ -944,21 +945,21 @@ pub fn short_target(t: &NoteTarget) -> String {
 /// with this exact commit" / "Note on branch feature/x — follows the branch…".
 fn target_line(ui: &mut Ui, rv: &RepoView, commit: Option<&str>) {
     let has = rv.editor.target.as_ref().is_some_and(|t| rv.has_note(t));
-    let empty = if has { "" } else { " · no note yet" };
+    let empty = if has { "" } else { tr(" · no note yet") };
     let dim = |ui: &mut Ui, t: String| ui.label(RichText::new(t).small().color(theme::TEXT_DIM()));
     match (&rv.editor.tab, &rv.editor.target) {
         (NoteTab::Commit, _) => {
             let Some(id) = commit else { return };
             let subject = rv.snap.as_ref().and_then(|s| s.commits.iter().find(|c| c.id == id)).map(|c| c.subject.as_str()).unwrap_or("");
-            ui.label(RichText::new(format!("Note on commit {}", &id[..7.min(id.len())])).strong());
+            ui.label(RichText::new(tf!("Note on commit {sha}", sha = &id[..7.min(id.len())])).strong());
             if !subject.is_empty() {
                 ui.add(egui::Label::new(RichText::new(format!("“{subject}”")).color(theme::TEXT())).truncate()).on_hover_text(subject);
             }
-            dim(ui, format!("stays with this exact commit{empty}"));
+            dim(ui, tf!("stays with this exact commit{empty}", empty = empty));
         }
         (NoteTab::Branch, Some(NoteTarget::Branch(b))) => {
-            ui.label(RichText::new(format!("Note on branch {b}")).strong());
-            dim(ui, format!("follows the branch through rebase, amend and rename{empty}"));
+            ui.label(RichText::new(tf!("Note on branch {b}", b = b)).strong());
+            dim(ui, tf!("follows the branch through rebase, amend and rename{empty}", empty = empty));
         }
         _ => {}
     }
@@ -976,10 +977,10 @@ fn task_link(
     // no tracker for this repository yet: offer to choose one
     let set_up = task_url("PROJ-1").is_some() || task_url("#1").is_some();
     let Some(k) = task else {
-        if ui.small_button("Link task…").on_hover_text("Link a Jira / Linear / GitHub issue to this branch").clicked() {
+        if ui.small_button(tr("Link task…")).on_hover_text(tr("Link a Jira / Linear / GitHub issue to this branch")).clicked() {
             actions.push(Action::LinkTaskDialog { branch: branch.to_string() });
         }
-        if !set_up && ui.link(RichText::new("Set up tasks…").small().color(theme::TEXT_DIM())).on_hover_text("Choose where this repository's tasks come from").clicked() {
+        if !set_up && ui.link(RichText::new(tr("Set up tasks…")).small().color(theme::TEXT_DIM())).on_hover_text(tr("Choose where this repository's tasks come from")).clicked() {
             actions.push(Action::OpenRepoSettings);
         }
         return;
@@ -993,13 +994,13 @@ fn task_link(
             // (long ticket titles are cut short)
             let short: String = if text.chars().count() > 48 { text.chars().take(47).chain(['…']).collect() } else { text.clone() };
             let r = ui.link(RichText::new(format!("{short} ↗")).color(theme::ACCENT()));
-            if r.on_hover_text(format!("Open {u}")).clicked() {
+            if r.on_hover_text(tf!("Open {u}", u = u)).clicked() {
                 actions.push(Action::OpenUrl(u));
             }
         }
         None => {
             ui.add(egui::Label::new(RichText::new(text).color(theme::ACCENT())).truncate());
-            if ui.link(RichText::new("Set up tasks…").small().color(theme::TEXT_DIM())).on_hover_text("Choose where this repository's tasks come from, to link it").clicked() {
+            if ui.link(RichText::new(tr("Set up tasks…")).small().color(theme::TEXT_DIM())).on_hover_text(tr("Choose where this repository's tasks come from, to link it")).clicked() {
                 actions.push(Action::OpenRepoSettings);
             }
         }

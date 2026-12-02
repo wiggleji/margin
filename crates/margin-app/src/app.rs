@@ -1,4 +1,5 @@
 use crate::diff_view::DiffView;
+use crate::i18n::tr;
 use crate::jobs::{Jobs, Msg, Snapshot};
 use crate::notes_panel::NoteEditor;
 use crate::theme;
@@ -256,24 +257,24 @@ impl SettingsTab {
     const ALL: [SettingsTab; 7] = [SettingsTab::Appearance, SettingsTab::Accounts, SettingsTab::Sync, SettingsTab::Fetch, SettingsTab::Tasks, SettingsTab::Diffs, SettingsTab::Updates];
     fn label(self) -> &'static str {
         match self {
-            SettingsTab::Appearance => "Appearance",
-            SettingsTab::Accounts => "Accounts",
-            SettingsTab::Sync => "Notes sync",
-            SettingsTab::Fetch => "Fetch & CI",
-            SettingsTab::Tasks => "Tasks",
-            SettingsTab::Diffs => "Diffs",
-            SettingsTab::Updates => "Updates",
+            SettingsTab::Appearance => tr("Appearance"),
+            SettingsTab::Accounts => tr("Accounts"),
+            SettingsTab::Sync => tr("Notes sync"),
+            SettingsTab::Fetch => tr("Fetch & CI"),
+            SettingsTab::Tasks => tr("Tasks"),
+            SettingsTab::Diffs => tr("Diffs"),
+            SettingsTab::Updates => tr("Updates"),
         }
     }
     fn intro(self) -> &'static str {
         match self {
-            SettingsTab::Appearance => "How Margin looks. Themes apply right away.",
-            SettingsTab::Accounts => "Connect GitHub and Jira: pull request status, issue titles and My tasks.",
-            SettingsTab::Sync => "Keep notes in a folder that iCloud Drive, Dropbox or Google Drive already syncs, so they follow you to other computers.",
-            SettingsTab::Fetch => "Keep remote branches up to date in the background, and hear when CI finishes.",
-            SettingsTab::Tasks => "Where task keys such as PROJ-123 or #123 come from, for each repository.",
-            SettingsTab::Diffs => "How diffs open.",
-            SettingsTab::Updates => "New versions of Margin, straight from GitHub Releases.",
+            SettingsTab::Appearance => tr("How Margin looks. Themes apply right away."),
+            SettingsTab::Accounts => tr("Connect GitHub and Jira: pull request status, issue titles and My tasks."),
+            SettingsTab::Sync => tr("Keep notes in a folder that iCloud Drive, Dropbox or Google Drive already syncs, so they follow you to other computers."),
+            SettingsTab::Fetch => tr("Keep remote branches up to date in the background, and hear when CI finishes."),
+            SettingsTab::Tasks => tr("Where task keys such as PROJ-123 or #123 come from, for each repository."),
+            SettingsTab::Diffs => tr("How diffs open."),
+            SettingsTab::Updates => tr("New versions of Margin, straight from GitHub Releases."),
         }
     }
 }
@@ -293,7 +294,7 @@ fn setting(ui: &mut egui::Ui, title: &str, help: &str, add: impl FnOnce(&mut egu
 /// A font dropdown: the built-in font, then the installed families (for
 /// code: fixed-pitch ones first). Has a filter field. Returns true on a pick.
 fn font_picker(ui: &mut egui::Ui, id: &str, current: &mut Option<margin_core::config::FontChoice>, code: bool) -> bool {
-    let builtin = if code { "Default (Hack)" } else { "Default (Ubuntu)" };
+    let builtin = if code { tr("Default (Hack)") } else { tr("Default (Ubuntu)") };
     let shown = current.as_ref().map_or(builtin, |c| c.family.as_str()).to_string();
     let filter_id = ui.scope_id().with((id, "filter"));
     let mut picked = None;
@@ -308,12 +309,12 @@ fn font_picker(ui: &mut egui::Ui, id: &str, current: &mut Option<margin_core::co
             let Some(list) = crate::fonts::families(ui.ctx()) else {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label("Finding installed fonts…");
+                    ui.label(tr("Finding installed fonts…"));
                 });
                 return;
             };
             let mut filter: String = ui.data(|d| d.get_temp(filter_id)).unwrap_or_default();
-            let r = ui.add(egui::TextEdit::singleline(&mut filter).hint_text("Filter").desired_width(f32::INFINITY));
+            let r = ui.add(egui::TextEdit::singleline(&mut filter).hint_text(tr("Filter")).desired_width(f32::INFINITY));
             if !r.has_focus() && filter.is_empty() {
                 r.request_focus();
             }
@@ -325,7 +326,7 @@ fn font_picker(ui: &mut egui::Ui, id: &str, current: &mut Option<margin_core::co
             }
             let matches = |f: &&crate::fonts::Family| q.is_empty() || f.name.to_lowercase().contains(&q);
             let groups: Vec<(&str, Vec<&crate::fonts::Family>)> = if code {
-                vec![("Fixed width", list.iter().filter(|f| f.mono).filter(matches).collect()), ("Other fonts", list.iter().filter(|f| !f.mono).filter(matches).collect())]
+                vec![(tr("Fixed width"), list.iter().filter(|f| f.mono).filter(matches).collect()), (tr("Other fonts"), list.iter().filter(|f| !f.mono).filter(matches).collect())]
             } else {
                 vec![("", list.iter().filter(matches).collect())]
             };
@@ -796,6 +797,7 @@ impl MarginApp {
         let cfg = config::load_effective_config();
         let settings = config::load_settings();
         theme::set(settings.theme.as_deref());
+        crate::i18n::set(settings.language.as_deref().and_then(crate::i18n::Lang::from_id).unwrap_or_else(crate::i18n::system));
         theme::apply(
             ctx,
             settings.ui_font_size.unwrap_or(DEFAULT_FONT).clamp(MIN_UI_FONT, MAX_UI_FONT),
@@ -1005,7 +1007,7 @@ impl MarginApp {
     fn op_undo(&mut self, label: &str, undo: Option<UndoMode>, f: impl FnOnce(&Repo) -> margin_core::Result<String> + Send + 'static) {
         let Some(rv) = &self.rv else { return };
         if let Some(b) = &self.busy {
-            self.err(format!("Busy: {b}…"));
+            self.err(tf!("Busy: {b}…", b = crate::i18n::tr_dyn(b)));
             return;
         }
         self.busy = Some(label.to_string());
@@ -1087,7 +1089,7 @@ impl MarginApp {
         let Some(rv) = &mut self.rv else { return };
         let Some(gh) = rv.github.clone() else {
             rv.commit_diff.thread_done(&id, false);
-            self.err("GitHub isn't connected");
+            self.err(tr("GitHub isn't connected"));
             return;
         };
         let workdir = rv.repo.workdir.clone();
@@ -1310,8 +1312,8 @@ impl MarginApp {
             self.busy = None;
             let name = wd.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             match result {
-                Ok(_) => self.info(format!("{name}: {label} done")),
-                Err(e) => self.err(format!("{name}: {label} failed: {e}")),
+                Ok(_) => self.info(tf!("{name}: {label} done", name = name, label = crate::i18n::tr_dyn(&label))),
+                Err(e) => self.err(tf!("{name}: {label} failed: {e}", name = name, label = crate::i18n::tr_dyn(&label), e = e)),
             }
         }
         if let Msg::CiRuns { workdir, login, result } = m {
@@ -1592,9 +1594,9 @@ impl MarginApp {
                 let Some(patch) = patch else { return };
                 let _ = staged_view;
                 let label = match op {
-                    HunkOp::Stage => "Stage",
-                    HunkOp::Unstage => "Unstage",
-                    HunkOp::Discard => "Discard",
+                    HunkOp::Stage => tr("Stage"),
+                    HunkOp::Unstage => tr("Unstage"),
+                    HunkOp::Discard => tr("Discard"),
                 };
                 self.op(label, move |r| {
                     match op {
@@ -1609,7 +1611,7 @@ impl MarginApp {
                 let Some(rv) = &self.rv else { return };
                 let msg = rv.commit_msg.trim().to_string();
                 if msg.is_empty() {
-                    return self.err("Commit message is empty");
+                    return self.err(tr("Commit message is empty"));
                 }
                 let amend = rv.amend;
                 self.op("Commit", move |r| r.commit(&msg, amend));
@@ -1659,9 +1661,9 @@ impl MarginApp {
                 }
                 let Some(repo) = self.others.iter().find(|t| t.repo.workdir == path).map(|t| t.repo.clone()) else { return };
                 if let Some(b) = &self.busy {
-                    return self.err(format!("Busy: {b}…"));
+                    return self.err(tf!("Busy: {b}…", b = crate::i18n::tr_dyn(b)));
                 }
-                self.busy = Some("Pull".into());
+                self.busy = Some(tr("Pull").into());
                 self.ov_busy.insert(path.clone());
                 self.jobs.spawn(move || Msg::OpDone { workdir: repo.workdir.clone(), result: repo.pull().map_err(|e| e.0), label: "Pull".into(), refresh: true, undo: None });
             }
@@ -1669,7 +1671,7 @@ impl MarginApp {
                 let Some(rv) = &self.rv else { return };
                 let staged = rv.snap.as_ref().map_or(0, |s| s.status.files.iter().filter(|f| f.is_staged()).count());
                 if staged == 0 {
-                    return self.info("Stage the changes to fold in first");
+                    return self.info(tr("Stage the changes to fold in first"));
                 }
                 let repo = rv.repo.clone();
                 self.dialog = Some(Dialog::Fixup { targets: None, staged });
@@ -1678,18 +1680,18 @@ impl MarginApp {
             Fixup(id) => {
                 // undone like a commit: the branch goes back and the folded
                 // changes are staged again
-                self.op_undo("Fix up", Some(UndoMode::Soft), move |r| r.fixup(&id).map(|_| format!("folded the staged changes into {}", &id[..8.min(id.len())])));
+                self.op_undo("Fix up", Some(UndoMode::Soft), move |r| r.fixup(&id).map(|_| tf!("folded the staged changes into {sha}", sha = &id[..8.min(id.len())])));
             }
             UndoGit | RedoGit => {
                 let redo = matches!(a, RedoGit);
                 let Some(rv) = &mut self.rv else { return };
                 if let Some(b) = &self.busy {
-                    return self.err(format!("Busy: {b}…"));
+                    return self.err(tf!("Busy: {b}…", b = crate::i18n::tr_dyn(b)));
                 }
                 let Some(point) = (if redo { rv.redo.pop() } else { rv.undo.pop() }) else {
-                    return self.info(if redo { "Nothing to redo" } else { "No git operation to undo" });
+                    return self.info(if redo { tr("Nothing to redo") } else { tr("No git operation to undo") });
                 };
-                self.busy = Some(if redo { "Redo" } else { "Undo" }.to_string());
+                self.busy = Some(if redo { tr("Redo") } else { tr("Undo") }.to_string());
                 let repo = rv.repo.clone();
                 self.jobs.spawn(move || {
                     // an undone commit's message comes back to the commit box
@@ -1701,7 +1703,7 @@ impl MarginApp {
             }
             Fetch => {
                 if self.rv.as_ref().is_some_and(|rv| rv.auto_fetching) {
-                    return self.info("Already fetching in the background…");
+                    return self.info(tr("Already fetching in the background…"));
                 }
                 self.op("Fetch", |r| r.fetch())
             }
@@ -1748,14 +1750,14 @@ impl MarginApp {
             OpenRebase(base) => {
                 let Some(rv) = &mut self.rv else { return };
                 if let Some(op) = rv.snap.as_ref().and_then(|s| s.pending_op) {
-                    self.err(format!("A {op} is in progress: finish or abort it first."));
+                    self.err(tf!("A {op} is in progress: finish or abort it first.", op = crate::i18n::tr_dyn(&op)));
                     return;
                 }
                 let base = match base {
                     Some(b) => Ok(b),
                     None => match rv.repo.default_base() {
                         Some(d) => rv.repo.run(&["merge-base", "HEAD", &d]).map(|s| s.trim().to_string()).map_err(|e| e.0),
-                        None => Err("No default branch to start from: right-click a commit in the history → Interactive rebase from here…".into()),
+                        None => Err(tr("No default branch to start from: right-click a commit in the history → Interactive rebase from here…").into()),
                     },
                 };
                 match base.and_then(|b| crate::rebase::Plan::new(&rv.repo, &b)) {
@@ -1764,7 +1766,7 @@ impl MarginApp {
                         rv.conflicts = None;
                         rv.rebase = Some(p);
                     }
-                    Err(e) => self.err(format!("Interactive rebase: {e}")),
+                    Err(e) => self.err(tf!("Interactive rebase: {e}", e = e)),
                 }
             }
             CloseRebase => {
@@ -1828,9 +1830,9 @@ impl MarginApp {
                 let items = picked
                     .iter()
                     .map(|c| {
-                        let mut why = c.why(&cl.base);
+                        let mut why = crate::cleanup::why(c, &cl.base);
                         if rv.has_note(&NoteTarget::Branch(c.name.clone())) {
-                            why += " Its note is kept (in Detached notes).";
+                            why += tr(" Its note is kept (in Detached notes).");
                         }
                         (c.name.clone(), c.safe, why)
                     })
@@ -1965,7 +1967,7 @@ impl MarginApp {
                     if let Some(r) = &mut rv.review {
                         r.diff.thread_done(&id, false);
                     }
-                    return self.err("GitHub isn't connected");
+                    return self.err(tr("GitHub isn't connected"));
                 };
                 let workdir = rv.repo.workdir.clone();
                 self.jobs.spawn(move || {
@@ -1980,7 +1982,7 @@ impl MarginApp {
             }
             ReviewSubmit { event, body } => {
                 let Some(rv) = &mut self.rv else { return };
-                let Some(gh) = rv.github.clone() else { return self.err("GitHub isn't connected") };
+                let Some(gh) = rv.github.clone() else { return self.err(tr("GitHub isn't connected")) };
                 let Some(r) = &mut rv.review else { return };
                 let Some(pr_id) = r.detail.as_ref().map(|d| d.id.clone()) else { return };
                 r.submitting = true;
@@ -2088,7 +2090,7 @@ impl MarginApp {
                     self.err(e);
                 }
                 let m = self.settings.auto_fetch_minutes;
-                self.info(if self.settings.auto_fetch { format!("Auto-fetch on: every {m} min") } else { "Auto-fetch off".into() });
+                self.info(if self.settings.auto_fetch { tf!("Auto-fetch on: every {m} min", m = m) } else { tr("Auto-fetch off").into() });
             }
             Pull => self.op("Pull", |r| r.pull()),
             Push { force } => {
@@ -2100,7 +2102,7 @@ impl MarginApp {
                 let Some(rv) = &self.rv else { return };
                 let changed = rv.snap.as_ref().map_or(0, |s| s.status.files.iter().filter(|f| !f.conflicted).count());
                 if changed == 0 {
-                    self.err("Nothing to stash: no changes in the working directory.");
+                    self.err(tr("Nothing to stash: no changes in the working directory."));
                     return;
                 }
                 let mode = if paths.is_empty() { StashMode::All } else { StashMode::Files };
@@ -2121,7 +2123,7 @@ impl MarginApp {
             LinkTask { branch, key } => {
                 let Some(rv) = &self.rv else { return };
                 match rv.notes.link_task(&branch, key.as_deref()) {
-                    Ok(()) => self.info(format!("Linked {branch} → {}", key.as_deref().unwrap_or("(inferred)"))),
+                    Ok(()) => self.info(tf!("Linked {branch} → {key}", branch = branch, key = key.as_deref().unwrap_or(tr("(inferred)")))),
                     Err(e) => self.err(e),
                 }
             }
@@ -2139,7 +2141,7 @@ impl MarginApp {
                 }
                 match self.task_links().link(&k) {
                     Some(u) => open_url(&u, self),
-                    None => self.err(format!("Choose where tasks come from (repo menu → Repository settings…) to open {k}")),
+                    None => self.err(tf!("Choose where tasks come from (repo menu → Repository settings…) to open {k}", k = k)),
                 }
             }
             ShowNote(tab) => {
@@ -2204,13 +2206,13 @@ impl MarginApp {
             }
             ReplyThread { id, branch, body } => self.thread_op(id, branch, "Reply", move |gh, id| gh.reply_thread(id, &body)),
             ResolveThread { id, branch, resolve } => {
-                self.thread_op(id, branch, if resolve { "Resolve" } else { "Unresolve" }, move |gh, id| gh.set_thread_resolved(id, resolve))
+                self.thread_op(id, branch, if resolve { tr("Resolve") } else { tr("Unresolve") }, move |gh, id| gh.set_thread_resolved(id, resolve))
             }
             NewThread { branch, path, line, old_side, body } => {
                 let Some(rv) = &self.rv else { return };
                 let Sel::Commit(commit) = rv.sel.clone() else { return };
                 let pr_id = rv.pr_detail.get(&branch).and_then(|d| d.as_ref().ok()).map(|d| d.id.clone()).unwrap_or_default();
-                self.thread_op("draft".into(), branch, "Comment", move |gh, _| gh.new_thread(&pr_id, &commit, &path, line, old_side, &body));
+                self.thread_op("draft".into(), branch, tr("Comment"), move |gh, _| gh.new_thread(&pr_id, &commit, &path, line, old_side, &body));
             }
             ScanDetached => {
                 let Some(rv) = &mut self.rv else { return };
@@ -2283,7 +2285,7 @@ impl MarginApp {
                 let target = match to.split_once(':') {
                     Some(("commit", rev)) => rv.repo.resolve(rev.trim()).map(NoteTarget::Commit),
                     Some(("branch", b)) if !b.trim().is_empty() => Ok(NoteTarget::Branch(b.trim().to_string())),
-                    _ => Err(margin_core::Error(format!("bad target '{to}'"))),
+                    _ => Err(margin_core::Error(tf!("bad target '{to}'", to = to))),
                 };
                 match target.and_then(|t| rv.notes.move_note(&from, &t).map(|_| t)) {
                     Ok(t) => {
@@ -2291,7 +2293,7 @@ impl MarginApp {
                             rv.pinned_note = Some(t.clone());
                         }
                         rv.detached_sig = 0; // force rescan
-                        self.info(format!("Moved note {from} → {t}"));
+                        self.info(tf!("Moved note {from} → {t}", from = from, t = t));
                         self.reload_notes_index();
                         self.handle(Action::ScanDetached);
                     }
@@ -2310,7 +2312,7 @@ impl MarginApp {
                             rv.editor.tab = crate::notes_panel::NoteTab::Branch;
                         }
                         rv.detached_sig = 0;
-                        self.info(format!("Deleted note {t}"));
+                        self.info(tf!("Deleted note {t}", t = t));
                         self.reload_notes_index();
                         self.handle(Action::ScanDetached);
                     }
@@ -2330,7 +2332,7 @@ impl MarginApp {
                 rv.amend = true;
                 rv.commit_msg = rv.repo.last_commit_message().unwrap_or_default();
                 self.handle(Select(Sel::Working));
-                self.info("Amending: edit the message (and stage changes), then Amend commit");
+                self.info(tr("Amending: edit the message (and stage changes), then Amend commit"));
             }
             GotoRev(rev) => {
                 let Some(rv) = &self.rv else { return };
@@ -2367,8 +2369,8 @@ impl MarginApp {
             }
             OpenFolderDialog => {
                 if !crate::platform::can_pick_folder() {
-                    self.handle(Action::OpenPaletteWith("open repository".into()));
-                } else if let Some(p) = crate::platform::pick_folder("Open a git repository") {
+                    self.handle(Action::OpenPaletteWith(tr("open repository").into()));
+                } else if let Some(p) = crate::platform::pick_folder(tr("Open a git repository")) {
                     self.handle(Action::OpenRepo(p));
                 }
             }
@@ -2422,9 +2424,9 @@ impl MarginApp {
                 match margin_core::journal::undo(&rv.notes, &id) {
                     Ok(out) => {
                         let back = crate::notes_panel::short_target(&NoteTarget::parse(&out.restored).unwrap_or(NoteTarget::Repo));
-                        let mut msg = format!("Undone: the note is back on {back} (see Detached notes); it won't be re-attached there again");
+                        let mut msg = tf!("Undone: the note is back on {back} (see Detached notes); it won't be re-attached there again", back = back);
                         if out.kept_edited_destination {
-                            msg += ". The re-attached copy was edited afterwards, so it was left in place";
+                            msg += tr(". The re-attached copy was edited afterwards, so it was left in place");
                         }
                         rv.detached_sig = 0; // rescan → the note shows up as detached again
                         rv.editor.on_external_change(&rv.notes);
@@ -2482,7 +2484,7 @@ impl MarginApp {
             }
             OpenUrl(url) => open_url(&url, self),
             Copy(s) => {
-                self.info(format!("Copied {s}"));
+                self.info(tf!("Copied {s}", s = s));
                 self.pending_copy = Some(s);
             }
         }
@@ -2534,16 +2536,16 @@ impl MarginApp {
                 let Some(rv) = self.rv.as_mut().filter(|rv| rv.repo.workdir == workdir) else { return };
                 match result {
                     Ok(d) => rv.detached = d,
-                    Err(e) => self.status_line = Some((format!("Detached-notes scan: {e}"), true)),
+                    Err(e) => self.status_line = Some((tf!("Detached-notes scan: {e}", e = e), true)),
                 }
                 if !reattached.is_empty() {
                     let short = |t: &str| t.strip_prefix("commit:").map(|c| c[..7.min(c.len())].to_string()).unwrap_or_else(|| t.to_string());
                     let list: Vec<String> = reattached.iter().map(|r| format!("{} → {}", short(&r.from), short(&r.to))).collect();
-                    self.info(format!(
-                        "Re-attached {} commit note{} to the rewritten commit (same patch-id): {}",
+                    self.info(tfn!(
                         reattached.len(),
-                        if reattached.len() == 1 { "" } else { "s" },
-                        list.join(", ")
+                        "Re-attached {n} commit note to the rewritten commit (same patch-id): {list}",
+                        "Re-attached {n} commit notes to the rewritten commit (same patch-id): {list}",
+                        list = list.join(", ")
                     ));
                     self.status_undo = reattached.iter().map(|r| r.id.clone()).collect();
                     self.reload_notes_index();
@@ -2558,7 +2560,7 @@ impl MarginApp {
                 }
                 if !renamed.is_empty() {
                     let list: Vec<String> = renamed.iter().map(|r| format!("{} → {}", r.from, r.to)).collect();
-                    self.info(format!("Branch renamed — moved its note: {}", list.join(", ")));
+                    self.info(tf!("Branch renamed — moved its note: {list}", list = list.join(", ")));
                     self.reload_notes_index();
                     if let Some(rv) = &mut self.rv {
                         rv.editor.on_external_change(&rv.notes);
@@ -2578,7 +2580,7 @@ impl MarginApp {
                         rv.prs_fetched_at = None;
                         self.refresh();
                     }
-                    Err(e) => self.err(format!("Auto-fetch failed: {e}")),
+                    Err(e) => self.err(tf!("Auto-fetch failed: {e}", e = e)),
                 }
             }
             Msg::Prs { workdir, result } => {
@@ -2606,7 +2608,7 @@ impl MarginApp {
                 match result {
                     // Reload the PR so the card shows the new comment / state.
                     Ok(()) => self.handle(Action::FetchPrDetail(branch)),
-                    Err(e) => self.err(format!("{what} failed: {e}")),
+                    Err(e) => self.err(tf!("{what} failed: {e}", what = what, e = e)),
                 }
             }
             Msg::Refreshed { result: r, .. } => {
@@ -2709,8 +2711,8 @@ impl MarginApp {
                 }
                 let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 match result {
-                    Ok(_) => self.info(format!("Fetched {name}")),
-                    Err(e) => self.err(format!("{name}: fetch failed: {e}")),
+                    Ok(_) => self.info(tf!("Fetched {name}", name = name)),
+                    Err(e) => self.err(tf!("{name}: fetch failed: {e}", name = name, e = e)),
                 }
                 if self.rv.as_ref().is_some_and(|rv| rv.repo.workdir == path) {
                     self.refresh();
@@ -2744,7 +2746,7 @@ impl MarginApp {
                         // the other stack gets it: undone → can be redone, and back
                         let label = point.label.clone();
                         if redo { rv.undo.push(*point) } else { rv.redo.push(*point) }
-                        self.info(format!("{} “{label}”: {what}", if redo { "Redone" } else { "Undone" }));
+                        self.info(format!("{} “{label}”: {what}", if redo { tr("Redone") } else { tr("Undone") }));
                         self.status_git = Some(!redo);
                         // restored (or deleted again) branches: the cleanup list again
                         if label == "Delete branches" {
@@ -2757,7 +2759,7 @@ impl MarginApp {
                         // (it may work later, e.g. once a conflict is resolved)
                         let label = point.label.clone();
                         if redo { rv.redo.push(*point) } else { rv.undo.push(*point) }
-                        self.err(format!("Couldn't {} “{label}”: {e}", if redo { "redo" } else { "undo" }));
+                        self.err(if redo { tf!("Couldn't redo “{label}”: {e}", label = crate::i18n::tr_dyn(&label), e = e) } else { tf!("Couldn't undo “{label}”: {e}", label = crate::i18n::tr_dyn(&label), e = e) });
                     }
                 }
                 self.refresh();
@@ -2781,7 +2783,7 @@ impl MarginApp {
                         }
                     }
                     Err(e) => {
-                        self.err(format!("{label} failed: {e}"));
+                        self.err(tf!("{label} failed: {e}", label = crate::i18n::tr_dyn(&label), e = e));
                         if let Some(rv) = &mut self.rv {
                             rv.conflict_check = true;
                         }
@@ -2825,7 +2827,7 @@ impl MarginApp {
             Msg::UpdateStaged(r) => match r {
                 Ok((rel, path)) => self.update = UpdateState::Ready(rel, path),
                 Err(e) => {
-                    self.err(format!("Update: {e}"));
+                    self.err(tf!("Update: {e}", e = e));
                     self.update = UpdateState::Failed(e);
                 }
             },
@@ -2857,7 +2859,7 @@ impl MarginApp {
                 r.diff.thread_done(&id, result.is_ok());
                 match result {
                     Ok(()) => self.reload_review_pr(),
-                    Err(e) => self.err(format!("GitHub: {e}")),
+                    Err(e) => self.err(tf!("GitHub: {e}", e = e)),
                 }
             }
             Msg::ReviewSubmitted { workdir, result } => {
@@ -2868,10 +2870,10 @@ impl MarginApp {
                         r.pending.clear();
                         r.submit = None;
                         r.update_threads();
-                        self.info("Review submitted");
+                        self.info(tr("Review submitted"));
                         self.reload_review_pr();
                     }
-                    Err(e) => self.err(format!("Review not submitted: {e}")),
+                    Err(e) => self.err(tf!("Review not submitted: {e}", e = e)),
                 }
             }
             Msg::CodeSearch { workdir, text, result } => {
@@ -2991,7 +2993,7 @@ impl MarginApp {
             Ok(Some(r)) if update::is_newer(&r.version, env!("CARGO_PKG_VERSION")) => {
                 let auto = self.settings.update_auto && r.package.is_some() && update::can_install().is_ok();
                 if manual && !auto {
-                    self.info(format!("Margin {} is available", r.version));
+                    self.info(tf!("Margin {version} is available", version = r.version));
                 }
                 self.update = UpdateState::Available(r);
                 if auto {
@@ -3000,7 +3002,7 @@ impl MarginApp {
             }
             Ok(_) => {
                 if manual {
-                    self.info(format!("Margin {} is up to date", env!("CARGO_PKG_VERSION")));
+                    self.info(tf!("Margin {version} is up to date", version = env!("CARGO_PKG_VERSION")));
                 }
                 self.update = UpdateState::UpToDate;
             }
@@ -3024,10 +3026,10 @@ impl MarginApp {
                     ui.add_space(8.0);
                     // Name the button after what it does; destructive ones in red.
                     let (label, danger) = match action {
-                        Action::DeleteNote(_) | Action::DeleteBranch { .. } | Action::StashDrop(_) => ("Delete", true),
-                        Action::Discard(_) => ("Discard", true),
-                        Action::Hunk { op: HunkOp::Discard, .. } => ("Discard", true),
-                        Action::Reset(_, ResetMode::Hard) => ("Reset", true),
+                        Action::DeleteNote(_) | Action::DeleteBranch { .. } | Action::StashDrop(_) => (tr("Delete"), true),
+                        Action::Discard(_) => (tr("Discard"), true),
+                        Action::Hunk { op: HunkOp::Discard, .. } => (tr("Discard"), true),
+                        Action::Reset(_, ResetMode::Hard) => (tr("Reset"), true),
                         _ => ("OK", false),
                     };
                     ui.horizontal(|ui| {
@@ -3036,100 +3038,100 @@ impl MarginApp {
                             run = Some(action.clone());
                             close = true;
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(tr("Cancel")).clicked() {
                             close = true;
                         }
                     });
                 }
                 Dialog::NewBranch { name, start, switch } => {
-                    ui.heading("New branch");
+                    ui.heading(tr("New branch"));
                     if let Some(s) = start {
                         ui.weak(format!("from {}", &s[..s.len().min(12)]));
                     }
-                    let r = ui.add(egui::TextEdit::singleline(name).hint_text("feature/PROJ-123-short-name").desired_width(f32::INFINITY));
+                    let r = ui.add(egui::TextEdit::singleline(name).hint_text(tr("feature/PROJ-123-short-name")).desired_width(f32::INFINITY));
                     r.request_focus();
-                    ui.checkbox(switch, "Check out after creating");
+                    ui.checkbox(switch, tr("Check out after creating"));
                     ui.horizontal(|ui| {
                         let ok = !name.trim().is_empty();
-                        if ui.add_enabled(ok, egui::Button::new("Create")).clicked() || (ok && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
+                        if ui.add_enabled(ok, egui::Button::new(tr("Create"))).clicked() || (ok && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
                             run = Some(Action::CreateBranch { name: name.trim().to_string(), start: start.clone(), switch: *switch });
                             close = true;
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(tr("Cancel")).clicked() {
                             close = true;
                         }
                     });
                 }
                 Dialog::RenameBranch { old, new } => {
-                    ui.heading("Rename branch");
-                    ui.weak(format!("{old} — its branch note and task link move with it"));
+                    ui.heading(tr("Rename branch"));
+                    ui.weak(tf!("{old} — its branch note and task link move with it", old = old));
                     let r = ui.add(egui::TextEdit::singleline(new).desired_width(f32::INFINITY));
                     r.request_focus();
                     ui.horizontal(|ui| {
                         let ok = !new.trim().is_empty() && new.trim() != old.as_str();
-                        if ui.add_enabled(ok, egui::Button::new("Rename")).clicked() || (ok && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
+                        if ui.add_enabled(ok, egui::Button::new(tr("Rename"))).clicked() || (ok && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
                             run = Some(Action::RenameBranch { old: old.clone(), new: new.trim().to_string() });
                             close = true;
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(tr("Cancel")).clicked() {
                             close = true;
                         }
                     });
                 }
                 Dialog::Reattach { from, to_commit, value } => {
-                    ui.heading("Re-attach note");
-                    ui.weak(format!("from {from}"));
+                    ui.heading(tr("Re-attach note"));
+                    ui.weak(tf!("from {from}", from = from));
                     ui.horizontal(|ui| {
-                        ui.radio_value(to_commit, true, "Commit note");
-                        ui.radio_value(to_commit, false, "Branch note");
+                        ui.radio_value(to_commit, true, tr("Commit note"));
+                        ui.radio_value(to_commit, false, tr("Branch note"));
                     });
-                    let hint = if *to_commit { "commit SHA or rev (e.g. HEAD~2)" } else { "branch name" };
+                    let hint = if *to_commit { tr("commit SHA or rev (e.g. HEAD~2)") } else { tr("branch name") };
                     ui.add(egui::TextEdit::singleline(value).hint_text(hint).desired_width(f32::INFINITY));
-                    ui.weak("If the target already has a note, this one is appended to it.");
+                    ui.weak(tr("If the target already has a note, this one is appended to it."));
                     ui.horizontal(|ui| {
                         let ok = !value.trim().is_empty();
-                        if ui.add_enabled(ok, egui::Button::new("Move")).clicked() || (ok && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
+                        if ui.add_enabled(ok, egui::Button::new(tr("Move"))).clicked() || (ok && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
                             let kind = if *to_commit { "commit" } else { "branch" };
                             run = Some(Action::MoveNote { from: from.clone(), to: format!("{kind}:{}", value.trim()) });
                             close = true;
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(tr("Cancel")).clicked() {
                             close = true;
                         }
                     });
                 }
                 Dialog::Stash { opts, mode, picked, focus } => {
-                    ui.heading("Stash changes");
-                    ui.weak("Put changes aside to get back to later (the sidebar's STASHES).");
+                    ui.heading(tr("Stash changes"));
+                    ui.weak(tr("Put changes aside to get back to later (the sidebar's STASHES)."));
                     ui.add_space(4.0);
-                    let r = ui.add(egui::TextEdit::singleline(&mut opts.message).hint_text("What's in it (optional, but it helps you find it)").desired_width(f32::INFINITY));
+                    let r = ui.add(egui::TextEdit::singleline(&mut opts.message).hint_text(tr("What's in it (optional, but it helps you find it)")).desired_width(f32::INFINITY));
                     if std::mem::take(focus) {
                         r.request_focus();
                     }
                     ui.add_space(4.0);
                     let staged_n = stash_files.iter().filter(|f| f.1).count();
-                    ui.radio_value(mode, StashMode::All, format!("All changes ({} file{})", stash_files.len(), if stash_files.len() == 1 { "" } else { "s" }));
+                    ui.radio_value(mode, StashMode::All, tfn!(stash_files.len(), "All changes ({n} file)", "All changes ({n} files)"));
                     ui.add_enabled_ui(staged_n > 0, |ui| {
-                        ui.radio_value(mode, StashMode::Staged, format!("Only staged changes ({staged_n})"))
-                            .on_hover_text("Stage the hunks or files to put aside, then stash just those")
-                            .on_disabled_hover_text("Nothing is staged: stage the hunks or files to put aside first");
+                        ui.radio_value(mode, StashMode::Staged, tf!("Only staged changes ({staged_n})", staged_n = staged_n))
+                            .on_hover_text(tr("Stage the hunks or files to put aside, then stash just those"))
+                            .on_disabled_hover_text(tr("Nothing is staged: stage the hunks or files to put aside first"));
                     });
-                    ui.radio_value(mode, StashMode::Files, "Only some files");
+                    ui.radio_value(mode, StashMode::Files, tr("Only some files"));
                     if *mode == StashMode::Files {
                         egui::Frame::new().fill(theme::BG_DARK()).corner_radius(4.0).inner_margin(egui::Margin::symmetric(6, 4)).show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 ui.label(egui::RichText::new(format!("{} of {} picked", picked.len(), stash_files.len())).small().color(theme::TEXT_DIM()));
-                                if ui.small_button("All").clicked() {
+                                if ui.small_button(tr("All")).clicked() {
                                     *picked = stash_files.iter().map(|f| f.0.clone()).collect();
                                 }
-                                if ui.small_button("None").clicked() {
+                                if ui.small_button(tr("None")).clicked() {
                                     picked.clear();
                                 }
                             });
                             egui::ScrollArea::vertical().max_height(180.0).show(ui, |ui| {
                                 for (path, _, untracked) in &stash_files {
                                     let mut on = picked.contains(path);
-                                    let label = if *untracked { format!("{path}  (new)") } else { path.clone() };
+                                    let label = if *untracked { tf!("{path}  (new)", path = path) } else { path.clone() };
                                     if ui.checkbox(&mut on, label).changed() {
                                         if on {
                                             picked.push(path.clone());
@@ -3142,15 +3144,15 @@ impl MarginApp {
                         });
                     }
                     if *mode != StashMode::Staged {
-                        ui.checkbox(&mut opts.untracked, "Include new (untracked) files");
+                        ui.checkbox(&mut opts.untracked, tr("Include new (untracked) files"));
                     }
                     if *mode == StashMode::All {
-                        ui.checkbox(&mut opts.keep_staged, "Keep staged changes in place too").on_hover_text("Stash everything, but leave what's staged in the working directory (--keep-index)");
+                        ui.checkbox(&mut opts.keep_staged, tr("Keep staged changes in place too")).on_hover_text(tr("Stash everything, but leave what's staged in the working directory (--keep-index)"));
                     }
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
                         let ok = *mode != StashMode::Files || !picked.is_empty();
-                        if ui.add_enabled(ok, egui::Button::new("Stash")).clicked() || (ok && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
+                        if ui.add_enabled(ok, egui::Button::new(tr("Stash"))).clicked() || (ok && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
                             let mut o = opts.clone();
                             o.staged_only = *mode == StashMode::Staged;
                             o.paths = if *mode == StashMode::Files { picked.clone() } else { vec![] };
@@ -3160,7 +3162,7 @@ impl MarginApp {
                             run = Some(Action::StashWith(o));
                             close = true;
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(tr("Cancel")).clicked() {
                             close = true;
                         }
                     });
@@ -3172,22 +3174,21 @@ impl MarginApp {
                     let n = items.len();
                     let ok = items.iter().filter(|i| i.1).count();
                     let risky = n - ok;
-                    let plural = |n: usize, one: &str, many: &str| if n == 1 { one.to_string() } else { many.to_string() };
                     ui.horizontal(|ui| {
                         let (rect, _) = ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
                         ui.painter().circle_filled(rect.center(), 17.0, theme::ERROR().gamma_multiply(0.18));
                         crate::icons::paint(ui.painter(), crate::icons::Icon::GitBranch, egui::Rect::from_center_size(rect.center(), egui::vec2(16.0, 16.0)), theme::ERROR());
                         ui.vertical(|ui| {
-                            ui.label(egui::RichText::new(format!("Delete {n} {}?", plural(n, "branch", "branches"))).size(18.0).strong());
+                            ui.label(egui::RichText::new(tfn!(n, "Delete {n} branch?", "Delete {n} branches?")).size(18.0).strong());
                             if risky > 0 {
                                 ui.horizontal_wrapped(|ui| {
-                                    ui.label(egui::RichText::new(format!("{risky} of them would lose work or files that exist nowhere else.")).color(theme::ERROR()).strong());
+                                    ui.label(egui::RichText::new(tf!("{risky} of them would lose work or files that exist nowhere else.", risky = risky)).color(theme::ERROR()).strong());
                                     if ok > 0 {
-                                        ui.label(egui::RichText::new(format!("The rest {} already in {base}.", plural(ok, "is", "are"))).color(theme::TEXT_DIM()));
+                                        ui.label(egui::RichText::new(tfn!(ok, "The rest is already in {base}.", "The rest are already in {base}.", base = base)).color(theme::TEXT_DIM()));
                                     }
                                 });
                             } else {
-                                ui.label(egui::RichText::new(format!("Nothing will be lost: every change is already in {base}.")).color(theme::TEXT_DIM()));
+                                ui.label(egui::RichText::new(tf!("Nothing will be lost: every change is already in {base}.", base = base)).color(theme::TEXT_DIM()));
                             }
                         });
                     });
@@ -3201,9 +3202,9 @@ impl MarginApp {
                                 ui.add(egui::Label::new(egui::RichText::new(label).small().color(theme::TEXT_DIM())).truncate());
                             });
                         };
-                        tile(&mut cols[0], ok, "nothing lost", theme::ADDED());
-                        tile(&mut cols[1], risky, "would lose something", if risky > 0 { theme::ERROR() } else { theme::ADDED() });
-                        tile(&mut cols[2], remote.len(), "on the remote too, for good", if remote.is_empty() { theme::ADDED() } else { theme::ACCENT() });
+                        tile(&mut cols[0], ok, tr("nothing lost"), theme::ADDED());
+                        tile(&mut cols[1], risky, tr("would lose something"), if risky > 0 { theme::ERROR() } else { theme::ADDED() });
+                        tile(&mut cols[2], remote.len(), tr("on the remote too, for good"), if remote.is_empty() { theme::ADDED() } else { theme::ACCENT() });
                     });
                     ui.add_space(8.0);
                     egui::ScrollArea::vertical().max_height(300.0).auto_shrink([false, true]).show(ui, |ui| {
@@ -3241,16 +3242,16 @@ impl MarginApp {
                         if !worktrees.is_empty() {
                             egui::Frame::new().fill(theme::ACCENT().gamma_multiply(0.08)).stroke(egui::Stroke::new(1.0, theme::ACCENT().gamma_multiply(0.6))).corner_radius(6).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
                                 ui.set_width(ui.available_width());
-                                ui.label(egui::RichText::new(format!("Worktree folders removed · {} (Undo brings the branches back, not the folders)", worktrees.len())).color(theme::ACCENT()).strong());
+                                ui.label(egui::RichText::new(tf!("Worktree folders removed · {n} (Undo brings the branches back, not the folders)", n = worktrees.len())).color(theme::ACCENT()).strong());
                                 for (path, precious, open) in worktrees.iter() {
                                     ui.horizontal_wrapped(|ui| {
                                         ui.add(egui::Label::new(egui::RichText::new(tilde(path)).monospace().small()).truncate());
                                         if *open {
-                                            crate::cleanup::pill(ui, "its tab closes", theme::lane(1));
+                                            crate::cleanup::pill(ui, tr("its tab closes"), theme::lane(1));
                                         }
                                     });
                                     if !precious.is_empty() {
-                                        ui.label(egui::RichText::new(format!("    deleted for good (ignored by git): {}", precious.join(", "))).small().color(theme::ERROR()));
+                                        ui.label(egui::RichText::new(tf!("    deleted for good (ignored by git): {files}", files = precious.join(", "))).small().color(theme::ERROR()));
                                     }
                                 }
                             });
@@ -3259,51 +3260,51 @@ impl MarginApp {
                         if !remote.is_empty() {
                             egui::Frame::new().fill(theme::ERROR().gamma_multiply(0.08)).stroke(egui::Stroke::new(1.0, theme::ERROR().gamma_multiply(0.6))).corner_radius(6).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
                                 ui.set_width(ui.available_width());
-                                ui.label(egui::RichText::new("Also deleted on the remote (can't be undone from Margin)").color(theme::ERROR()).strong());
+                                ui.label(egui::RichText::new(tr("Also deleted on the remote (can't be undone from Margin)")).color(theme::ERROR()).strong());
                                 for r in remote.iter() {
                                     ui.label(egui::RichText::new(r).monospace());
                                 }
                             });
                             ui.add_space(6.0);
                         }
-                        card(ui, &format!("Already in {base}"), "safe to delete", theme::ADDED(), items.iter().filter(|i| i.1).collect());
-                        card(ui, "Would lose something", "read each reason", theme::ERROR(), items.iter().filter(|i| !i.1).collect());
+                        card(ui, &tf!("Already in {base}", base = base), tr("safe to delete"), theme::ADDED(), items.iter().filter(|i| i.1).collect());
+                        card(ui, tr("Would lose something"), tr("read each reason"), theme::ERROR(), items.iter().filter(|i| !i.1).collect());
                         let undo = if cfg!(target_os = "macos") { "⌘Z" } else { "Ctrl+Z" };
-                        ui.label(egui::RichText::new(format!("Local branches come back with Undo ({undo}). Notes on them move to Detached notes.")).small().color(theme::TEXT_DIM()));
+                        ui.label(egui::RichText::new(tf!("Local branches come back with Undo ({undo}). Notes on them move to Detached notes.", undo = undo)).small().color(theme::TEXT_DIM()));
                     });
                     ui.add_space(8.0);
                     ui.separator();
                     ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new("Esc to cancel").small().color(theme::TEXT_DIM()));
+                        ui.label(egui::RichText::new(tr("Esc to cancel")).small().color(theme::TEXT_DIM()));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let go = egui::Button::new(egui::RichText::new(format!("Delete {n} {}", plural(n, "branch", "branches"))).color(egui::Color32::WHITE).strong()).fill(theme::ERROR()).min_size(egui::vec2(0.0, 28.0));
+                            let go = egui::Button::new(egui::RichText::new(tfn!(n, "Delete {n} branch", "Delete {n} branches")).color(egui::Color32::WHITE).strong()).fill(theme::ERROR()).min_size(egui::vec2(0.0, 28.0));
                             if ui.add(go).clicked() {
                                 run = Some(Action::CleanupDelete { base: base.clone(), names: items.iter().map(|i| i.0.clone()).collect(), remote: *delete_remote });
                                 close = true;
                             }
-                            if ui.add(egui::Button::new("Review again").min_size(egui::vec2(0.0, 28.0))).clicked() {
+                            if ui.add(egui::Button::new(tr("Review again")).min_size(egui::vec2(0.0, 28.0))).clicked() {
                                 close = true;
                             }
                         });
                     });
                 }
                 Dialog::Fixup { targets, staged } => {
-                    ui.heading("Fix up a commit");
-                    let files = if *staged == 1 { "the staged file".to_string() } else { format!("the {staged} staged files") };
-                    ui.label(egui::RichText::new(format!("Fold {files} into an earlier commit of this branch. It keeps its message; the commits after it are replayed on top.")).small().color(theme::TEXT_DIM()));
+                    ui.heading(tr("Fix up a commit"));
+                    let files = if *staged == 1 { tr("the staged file").to_string() } else { tf!("the {staged} staged files", staged = staged) };
+                    ui.label(egui::RichText::new(tf!("Fold {files} into an earlier commit of this branch. It keeps its message; the commits after it are replayed on top.", files = files)).small().color(theme::TEXT_DIM()));
                     ui.add_space(6.0);
                     match targets {
                         None => {
                             ui.horizontal(|ui| {
                                 ui.spinner();
-                                ui.weak("Reading the branch…");
+                                ui.weak(tr("Reading the branch…"));
                             });
                         }
                         Some(Err(e)) => {
                             ui.colored_label(theme::ERROR(), e.as_str());
                         }
                         Some(Ok(list)) if list.is_empty() => {
-                            ui.weak("No commits to fold into (the branch starts with a merge).");
+                            ui.weak(tr("No commits to fold into (the branch starts with a merge)."));
                         }
                         Some(Ok(list)) => {
                             let now = margin_core::time_now();
@@ -3318,20 +3319,20 @@ impl MarginApp {
                                         ui.horizontal(|ui| {
                                             ui.label(egui::RichText::new(format!("{} · {} · {}", &c.id[..8], c.author, crate::commit_list::rel_time(now, c.time))).small().color(theme::TEXT_DIM()));
                                             if t.touches {
-                                                ui.label(egui::RichText::new("changed these files").small().color(theme::ADDED()))
-                                                    .on_hover_text("This commit changed a file you staged: likely the one to fix");
+                                                ui.label(egui::RichText::new(tr("changed these files")).small().color(theme::ADDED()))
+                                                    .on_hover_text(tr("This commit changed a file you staged: likely the one to fix"));
                                             }
                                             if c.pushed {
                                                 ui.label(egui::RichText::new("pushed").small().color(theme::ACCENT()));
                                             }
                                         });
                                     });
-                                    let resp = if c.pushed { resp.on_hover_text("Already on a remote branch: folding into it rewrites it and the commits after it, so you'll need to force-push") } else { resp };
+                                    let resp = if c.pushed { resp.on_hover_text(tr("Already on a remote branch: folding into it rewrites it and the commits after it, so you'll need to force-push")) } else { resp };
                                     if resp.clicked() {
                                         let short = c.id[..8].to_string();
                                         run = Some(if c.pushed {
                                             Action::Confirm {
-                                                msg: format!("{short} “{}” is already pushed. Folding into it rewrites it and the commits after it; you'll need to force-push (with lease). Continue?", c.subject),
+                                                msg: tf!("{short} “{subject}” is already pushed. Folding into it rewrites it and the commits after it; you'll need to force-push (with lease). Continue?", short = short, subject = c.subject),
                                                 action: Box::new(Action::Fixup(c.id.clone())),
                                             }
                                         } else {
@@ -3344,38 +3345,38 @@ impl MarginApp {
                         }
                     }
                     ui.add_space(6.0);
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(tr("Cancel")).clicked() {
                         close = true;
                     }
                 }
                 Dialog::StashBranch { stash, name } => {
-                    ui.heading("New branch from stash");
-                    ui.weak(format!("{stash}: a branch at the commit it was made on, checked out, with the stash applied (and removed if it applies cleanly)"));
-                    let r = ui.add(egui::TextEdit::singleline(name).hint_text("feature/PROJ-123-short-name").desired_width(f32::INFINITY));
+                    ui.heading(tr("New branch from stash"));
+                    ui.weak(tf!("{stash}: a branch at the commit it was made on, checked out, with the stash applied (and removed if it applies cleanly)", stash = stash));
+                    let r = ui.add(egui::TextEdit::singleline(name).hint_text(tr("feature/PROJ-123-short-name")).desired_width(f32::INFINITY));
                     r.request_focus();
                     ui.horizontal(|ui| {
                         let ok = !name.trim().is_empty();
-                        if ui.add_enabled(ok, egui::Button::new("Create")).clicked() || (ok && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
+                        if ui.add_enabled(ok, egui::Button::new(tr("Create"))).clicked() || (ok && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
                             let (b, st) = (name.trim().to_string(), stash.clone());
                             run = Some(Action::RunGit { label: "Branch from stash".into(), f: Arc::new(move |r| r.stash_branch(&b, &st).map(|_| String::new())) });
                             close = true;
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(tr("Cancel")).clicked() {
                             close = true;
                         }
                     });
                 }
                 Dialog::LinkTask { branch, key } => {
-                    ui.heading("Link task");
-                    ui.weak(format!("branch {branch}"));
-                    ui.add(egui::TextEdit::singleline(key).hint_text("PROJ-123 (empty = infer from branch name)").desired_width(f32::INFINITY));
+                    ui.heading(tr("Link task"));
+                    ui.weak(tf!("branch {branch}", branch = branch));
+                    ui.add(egui::TextEdit::singleline(key).hint_text(tr("PROJ-123 (empty = infer from branch name)")).desired_width(f32::INFINITY));
                     ui.horizontal(|ui| {
-                        if ui.button("Save").clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                        if ui.button(tr("Save")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                             let k = key.trim();
                             run = Some(Action::LinkTask { branch: branch.clone(), key: (!k.is_empty()).then(|| k.to_string()) });
                             close = true;
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(tr("Cancel")).clicked() {
                             close = true;
                         }
                     });
@@ -3398,15 +3399,15 @@ impl MarginApp {
         egui::CentralPanel::default().show(ui, |ui| {
             ui.add_space(40.0);
             ui.vertical_centered(|ui| {
-                ui.heading("Margin");
-                ui.weak("git + notes + tasks");
+                ui.heading(tr("Margin"));
+                ui.weak(tr("git + notes + tasks"));
                 ui.add_space(20.0);
                 ui.horizontal(|ui| {
                     ui.add(egui::TextEdit::singleline(&mut self.open_path).hint_text("/path/to/repo").desired_width(360.0));
-                    if ui.button("Open").clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    if ui.button(tr("Open")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                         actions.push(Action::OpenRepo(PathBuf::from(self.open_path.trim())));
                     }
-                    if crate::platform::can_pick_folder() && ui.button("Browse…").clicked() {
+                    if crate::platform::can_pick_folder() && ui.button(tr("Browse…")).clicked() {
                         actions.push(Action::OpenFolderDialog);
                     }
                 });
@@ -3451,7 +3452,7 @@ impl MarginApp {
             let title = menu_label(&left, crate::icons::Icon::Repo, &rv.repo.name(), theme::TEXT());
             let menu = left.menu_button(title, |ui| {
                 ui.set_min_width(260.0);
-                ui.label(egui::RichText::new("OPEN").small().strong().color(theme::TEXT_DIM()));
+                ui.label(egui::RichText::new(tr("OPEN")).small().strong().color(theme::TEXT_DIM()));
                 for (i, (path, name, active)) in tabs.iter().enumerate() {
                     let (mut switch, mut close) = (false, false);
                     egui::Sides::new().show(
@@ -3467,7 +3468,7 @@ impl MarginApp {
                             }
                         },
                         |ui| {
-                            close = ui.small_button("×").on_hover_text("Close tab").clicked();
+                            close = ui.small_button("×").on_hover_text(tr("Close tab")).clicked();
                         },
                     );
                     if switch {
@@ -3479,7 +3480,7 @@ impl MarginApp {
                 }
                 if !recent.is_empty() {
                     ui.separator();
-                    ui.label(egui::RichText::new("RECENT").small().strong().color(theme::TEXT_DIM()));
+                    ui.label(egui::RichText::new(tr("RECENT")).small().strong().color(theme::TEXT_DIM()));
                 }
                 for r in &recent {
                     let name = std::path::Path::new(r).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -3489,12 +3490,12 @@ impl MarginApp {
                     }
                 }
                 ui.separator();
-                if ui.button(mark_atoms("Repository settings…", None)).on_hover_text("Tasks, notes sync and history for this repository").clicked() {
+                if ui.button(mark_atoms(tr("Repository settings…"), None)).on_hover_text(tr("Tasks, notes sync and history for this repository")).clicked() {
                     actions.push(Action::OpenRepoSettings);
                     ui.close();
                 }
                 ui.separator();
-                if ui.button(mark_atoms("Open folder…", None)).clicked() {
+                if ui.button(mark_atoms(tr("Open folder…"), None)).clicked() {
                     actions.push(Action::OpenFolderDialog);
                     ui.close();
                 }
@@ -3503,17 +3504,17 @@ impl MarginApp {
                     actions.push(Action::OpenPath { path: wd.clone(), terminal: false });
                     ui.close();
                 }
-                if ui.button(mark_atoms("Open in Terminal", None)).clicked() {
+                if ui.button(mark_atoms(tr("Open in Terminal"), None)).clicked() {
                     actions.push(Action::OpenPath { path: wd, terminal: true });
                     ui.close();
                 }
                 ui.separator();
-                if ui.button(mark_atoms("Close tab", None)).clicked() {
+                if ui.button(mark_atoms(tr("Close tab"), None)).clicked() {
                     actions.push(Action::CloseRepo);
                     ui.close();
                 }
             });
-            menu.response.on_hover_text("Switch directory (Ctrl+Tab, or ⌘P → Change directory)");
+            menu.response.on_hover_text(tr("Switch directory (Ctrl+Tab, or ⌘P → Change directory)"));
             if let Some(snap) = &rv.snap {
                 let branch = snap.status.branch.clone().unwrap_or_else(|| "(detached HEAD)".into());
                 // long names shortened in the middle (the full one on hover)
@@ -3529,25 +3530,25 @@ impl MarginApp {
                         branch_menu(ui, &tree, actions);
                     });
                     ui.separator();
-                    if ui.button(mark_atoms("New branch…", None)).clicked() {
+                    if ui.button(mark_atoms(tr("New branch…"), None)).clicked() {
                         actions.push(Action::NewBranchDialog { start: None, name: String::new() });
                         ui.close();
                     }
-                    if ui.button(mark_atoms("More branch commands…", None)).clicked() {
+                    if ui.button(mark_atoms(tr("More branch commands…"), None)).clicked() {
                         actions.push(Action::OpenPaletteWith("branch".into()));
                         ui.close();
                     }
                 })
                 .response
-                .on_hover_text(format!("{branch}\nSwitch branch"));
+                .on_hover_text(tf!("{branch}\nSwitch branch", branch = branch));
                 if let Some(op) = snap.pending_op {
-                    let r = left.add(egui::Button::new(egui::RichText::new(format!("{op} in progress")).color(theme::ERROR())).small());
+                    let r = left.add(egui::Button::new(egui::RichText::new(tf!("{op} in progress", op = crate::i18n::tr_dyn(op))).color(theme::ERROR())).small());
                     let conflicted = snap.status.files.iter().any(|f| f.conflicted);
                     if conflicted {
-                        if r.on_hover_text("Resolve the conflicts, then continue or abort").clicked() {
+                        if r.on_hover_text(tr("Resolve the conflicts, then continue or abort")).clicked() {
                             actions.push(Action::OpenConflicts(None));
                         }
-                    } else if r.on_hover_text("Continue / skip / abort").clicked() {
+                    } else if r.on_hover_text(tr("Continue / skip / abort")).clicked() {
                         actions.push(Action::OpenPaletteWith(op.to_string()));
                     }
                 }
@@ -3560,25 +3561,25 @@ impl MarginApp {
             let sq = egui::vec2(left.spacing().interact_size.y, left.spacing().interact_size.y);
             let nav = |icon| egui::Button::image(crate::icons::image(left.ctx(), icon, isz, theme::TEXT())).image_tint_follows_text_color(true).min_size(sq);
             let (back, fwd) = (nav(crate::icons::Icon::ChevronLeft), nav(crate::icons::Icon::ChevronRight));
-            if left.add_enabled(can_back, back).on_hover_text(format!("Back ({mod_key}[)")).clicked() {
+            if left.add_enabled(can_back, back).on_hover_text(tf!("Back ({mod_key}[)", mod_key = mod_key)).clicked() {
                 actions.push(Action::NavBack);
             }
-            if left.add_enabled(can_fwd, fwd).on_hover_text(format!("Forward ({mod_key}])")).clicked() {
+            if left.add_enabled(can_fwd, fwd).on_hover_text(tf!("Forward ({mod_key}])", mod_key = mod_key)).clicked() {
                 actions.push(Action::NavForward);
             }
             // View (macOS has it in the menu bar): panels and sidebar sections
             if !cfg!(target_os = "macos") {
                 left.add_space(4.0);
                 let (state, focus) = (&self.state, self.focus_diff);
-                left.menu_button("View ▾", |ui| crate::view::menu(ui, state, focus, actions))
+                left.menu_button(tr("View ▾"), |ui| crate::view::menu(ui, state, focus, actions))
                     .response
-                    .on_hover_text("Show or hide the sidebar, history, details, notes, and sidebar sections");
+                    .on_hover_text(tr("Show or hide the sidebar, history, details, notes, and sidebar sections"));
             }
             // Focus on diff hides everything else: always offer the way back
             if self.focus_diff {
                 left.add_space(4.0);
                 let key = if cfg!(target_os = "macos") { "⇧⌘↩" } else { "Ctrl+Shift+Enter" };
-                if crate::widgets::primary_button(&mut left, "Exit focus").on_hover_text(format!("Bring back the sidebar, history and notes ({key})")).clicked() {
+                if crate::widgets::primary_button(&mut left, tr("Exit focus")).on_hover_text(tf!("Bring back the sidebar, history and notes ({key})", key = key)).clicked() {
                     actions.push(Action::ToggleFocusDiff);
                 }
             }
@@ -3590,12 +3591,12 @@ impl MarginApp {
             let fetching = busy.as_deref() == Some("Fetch");
             right.add_enabled_ui(busy.is_none(), |ui| {
                 let isz = ui.text_style_height(&egui::TextStyle::Body) - 1.0;
-                let push_tip = if ahead > 0 { format!("Push the current branch: {ahead} commit{} not on the remote yet (sets upstream if missing)", if ahead == 1 { "" } else { "s" }) } else { "Push the current branch (sets upstream if missing)".into() };
-                if count_button(ui, crate::icons::Icon::ArrowUp, "Push", ahead, false, isz).on_hover_text(push_tip).clicked() {
+                let push_tip = if ahead > 0 { tfn!(ahead, "Push the current branch: {n} commit not on the remote yet (sets upstream if missing)", "Push the current branch: {n} commits not on the remote yet (sets upstream if missing)") } else { tr("Push the current branch (sets upstream if missing)").into() };
+                if count_button(ui, crate::icons::Icon::ArrowUp, tr("Push"), ahead, false, isz).on_hover_text(push_tip).clicked() {
                     actions.push(Action::Push { force: false });
                 }
-                let pull_tip = if behind > 0 { format!("Pull {behind} commit{} from the remote (fetch + merge/rebase per your git config)", if behind == 1 { "" } else { "s" }) } else { "Pull (fetch + merge/rebase per your git config)".into() };
-                if count_button(ui, crate::icons::Icon::ArrowDown, "Pull", behind, true, isz).on_hover_text(pull_tip).clicked() {
+                let pull_tip = if behind > 0 { tfn!(behind, "Pull {n} commit from the remote (fetch + merge/rebase per your git config)", "Pull {n} commits from the remote (fetch + merge/rebase per your git config)") } else { tr("Pull (fetch + merge/rebase per your git config)").into() };
+                if count_button(ui, crate::icons::Icon::ArrowDown, tr("Pull"), behind, true, isz).on_hover_text(pull_tip).clicked() {
                     actions.push(Action::Pull);
                 }
                 // Split button: [Fetch][▾]
@@ -3603,36 +3604,36 @@ impl MarginApp {
                     ui.spacing_mut().item_spacing.x = 1.0;
                     let auto = self.settings.auto_fetch;
                     let mins = self.settings.auto_fetch_minutes;
-                    let last = rv.last_fetch.map(ago).unwrap_or_else(|| "never".into());
+                    let last = rv.last_fetch.map(ago).unwrap_or_else(|| tr("never").into());
                     ui.menu_button("▾", |ui| {
                         ui.set_min_width(230.0);
-                        if ui.button("Fetch now").clicked() {
+                        if ui.button(tr("Fetch now")).clicked() {
                             actions.push(Action::Fetch);
                             ui.close();
                         }
-                        if ui.button("Fetch a remote…").clicked() {
-                            actions.push(Action::OpenPaletteWith("fetch remote".into()));
+                        if ui.button(tr("Fetch a remote…")).clicked() {
+                            actions.push(Action::OpenPaletteWith(tr("fetch remote").into()));
                             ui.close();
                         }
                         ui.separator();
                         let mut on = auto;
-                        if ui.checkbox(&mut on, format!("Auto-fetch every {mins} min")).clicked() {
+                        if ui.checkbox(&mut on, tf!("Auto-fetch every {mins} min", mins = mins)).clicked() {
                             actions.push(Action::ToggleAutoFetch);
                             ui.close();
                         }
-                        if ui.button("Fetch settings…").clicked() {
+                        if ui.button(tr("Fetch settings…")).clicked() {
                             actions.push(Action::OpenSettings);
                             ui.close();
                         }
                         ui.separator();
-                        ui.weak(format!("Last fetched: {last}"));
+                        ui.weak(tf!("Last fetched: {last}", last = last));
                     })
                     .response
-                    .on_hover_text("Fetch options");
+                    .on_hover_text(tr("Fetch options"));
                     let tip = if auto {
-                        format!("Fetch all remotes (prune)\nLast fetched: {last} · auto every {mins} min")
+                        tf!("Fetch all remotes (prune)\nLast fetched: {last} · auto every {mins} min", last = last, mins = mins)
                     } else {
-                        format!("Fetch all remotes (prune)\nLast fetched: {last} · auto-fetch off")
+                        tf!("Fetch all remotes (prune)\nLast fetched: {last} · auto-fetch off", last = last)
                     };
                     if fetch_button(ui, auto, fetching, isz).on_hover_text(tip).clicked() {
                         actions.push(Action::Fetch);
@@ -3642,13 +3643,13 @@ impl MarginApp {
             // a new Margin: ready to install, or available to download
             match &self.update {
                 UpdateState::Ready(r, _) => {
-                    let tip = format!("Margin {} is downloaded. Restart now, or it installs when you quit.", r.version);
-                    if crate::widgets::primary_button(&mut right, "Restart to update").on_hover_text(tip).clicked() {
+                    let tip = tf!("Margin {version} is downloaded. Restart now, or it installs when you quit.", version = r.version);
+                    if crate::widgets::primary_button(&mut right, tr("Restart to update")).on_hover_text(tip).clicked() {
                         actions.push(Action::RestartToUpdate { background: false });
                     }
                 }
                 UpdateState::Available(r) => {
-                    if right.button(format!("Update to {}", r.version)).on_hover_text("Download and install the new version").clicked() {
+                    if right.button(tf!("Update to {version}", version = r.version)).on_hover_text(tr("Download and install the new version")).clicked() {
                         actions.push(Action::DownloadUpdate);
                     }
                 }
@@ -3668,7 +3669,7 @@ impl MarginApp {
             let key = if cfg!(target_os = "macos") { "⌘P" } else { "Ctrl+P" };
             // (no room at all: no button; Ctrl+P and the menu still open it)
             let (palette_label, palette_w) = if avail >= 300.0 * k {
-                ("Commands", 150.0 * k)
+                (tr("Commands"), 150.0 * k)
             } else if avail >= 66.0 * k {
                 ("", 58.0 * k)
             } else {
@@ -3690,18 +3691,18 @@ impl MarginApp {
                 if let Some(cr) = r.rect(caps_id) {
                     crate::palette::keycaps_right(center.painter(), cr.right(), cr.center().y, key, &small);
                 }
-                if r.response.on_hover_text(format!("Command palette: every git action ({key})")).clicked() {
+                if r.response.on_hover_text(tf!("Command palette: every git action ({key})", key = key)).clicked() {
                     actions.push(Action::OpenPalette);
                 }
             }
             // the longest hint that fits the box (the filters are in its tooltip)
             let font = egui::TextStyle::Body.resolve(center.style());
-            let hint = ["Search commits — author:, task:, after:…", "Search commits — author:, task:…", "Search commits", "Search…"]
+            let hint = [tr("Search commits — author:, task:, after:…"), tr("Search commits — author:, task:…"), tr("Search commits"), tr("Search…")]
                 .into_iter()
                 .find(|h| center.fonts_mut(|f| f.layout_no_wrap(h.to_string(), font.clone(), theme::TEXT()).size().x) + 16.0 <= search_w)
                 .unwrap_or("");
             let search = if search_w >= 60.0 {
-                Some(crate::search::search_box(&mut center, rv, search_w, hint).on_hover_text(crate::search::HELP))
+                Some(crate::search::search_box(&mut center, rv, search_w, hint).on_hover_text(crate::search::help()))
             } else {
                 None
             };
@@ -3726,13 +3727,13 @@ impl MarginApp {
                 if let Some(redo) = self.status_git {
                     let next = if redo { rv.redo.last() } else { rv.undo.last() };
                     if let Some(p) = next {
-                        let tip = format!("{} “{}”: {}\n({})", if redo { "Redo" } else { "Undo" }, p.label, if redo { p.describe_redo() } else { p.describe_undo() }, if redo { keys("⌘⇧Z", "Ctrl+Shift+Z") } else { keys("⌘Z", "Ctrl+Z") });
-                        if st.small_button(if redo { "Redo" } else { "Undo" }).on_hover_text(tip).clicked() {
+                        let tip = format!("{} “{}”: {}\n({})", if redo { tr("Redo") } else { tr("Undo") }, p.label, if redo { p.describe_redo() } else { p.describe_undo() }, if redo { keys("⌘⇧Z", "Ctrl+Shift+Z") } else { keys("⌘Z", "Ctrl+Z") });
+                        if st.small_button(if redo { tr("Redo") } else { tr("Undo") }).on_hover_text(tip).clicked() {
                             actions.push(if redo { Action::RedoGit } else { Action::UndoGit });
                         }
                     }
                 }
-                if !self.status_undo.is_empty() && st.small_button("Undo").clicked() {
+                if !self.status_undo.is_empty() && st.small_button(tr("Undo")).clicked() {
                     for id in self.status_undo.drain(..) {
                         actions.push(Action::UndoReattach(id));
                     }
@@ -3740,12 +3741,12 @@ impl MarginApp {
                 // the message, else what's running ("Fetching…")
                 let text = match (&self.status_line, &busy) {
                     (Some((m, err)), _) => Some((m.clone(), if *err { theme::ERROR() } else { theme::TEXT_DIM() }, true)),
-                    (None, Some(b)) => Some((format!("{b}…"), theme::TEXT_DIM(), false)),
+                    (None, Some(b)) => Some((format!("{}…", crate::i18n::tr_dyn(b)), theme::TEXT_DIM(), false)),
                     _ => None,
                 };
                 if let Some((m, color, dismiss)) = text {
                     let first = m.lines().next().unwrap_or("").to_string();
-                    let tip = if dismiss { format!("{m}\n\n(click to dismiss)") } else { m.clone() };
+                    let tip = if dismiss { tf!("{m}\n\n(click to dismiss)", m = m) } else { m.clone() };
                     let resp = st.add(egui::Label::new(egui::RichText::new(first).color(color)).truncate().sense(egui::Sense::click())).on_hover_text(tip);
                     if dismiss && resp.clicked() {
                         self.status_line = None;
@@ -3930,9 +3931,9 @@ impl eframe::App for MarginApp {
                 Some(rv) => {
                     use margin_core::config::TaskSource;
                     let src = match rv.task_source {
-                        TaskSource::Github => "GitHub",
-                        TaskSource::Jira => "Jira",
-                        TaskSource::Default if self.tasks.is_some() => "Jira",
+                        TaskSource::Github => tr("GitHub"),
+                        TaskSource::Jira => tr("Jira"),
+                        TaskSource::Default if self.tasks.is_some() => tr("Jira"),
                         _ => "",
                     };
                     let unset = rv.task_source == TaskSource::Default && self.tasks.is_none() && self.settings.ticket_url.is_none();
@@ -4338,8 +4339,8 @@ impl MarginApp {
         for f in finished {
             let r = &f.run;
             let (title, failed) = match f.outcome {
-                Outcome::Failed => (format!("✗ CI failed on {}", r.branch), true),
-                Outcome::Passed => (format!("✓ CI passed on {}", r.branch), false),
+                Outcome::Failed => (tf!("✗ CI failed on {branch}", branch = r.branch), true),
+                Outcome::Passed => (tf!("✓ CI passed on {branch}", branch = r.branch), false),
             };
             status = Some((format!("{title} · {} ({repo_name})", r.name), failed));
             if notify == CiNotify::Failures && !failed {
@@ -4397,12 +4398,12 @@ impl MarginApp {
         let modal = egui::Modal::new(egui::Id::unique("settings")).show(ctx, |ui| {
             ui.set_width(win_w);
             ui.horizontal(|ui| {
-                ui.heading("Settings");
+                ui.heading(tr("Settings"));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Close").clicked() {
+                    if ui.button(tr("Close")).clicked() {
                         close = true;
                     }
-                    ui.label(egui::RichText::new("Saved automatically").small().color(theme::TEXT_DIM()))
+                    ui.label(egui::RichText::new(tr("Saved automatically")).small().color(theme::TEXT_DIM()))
                         .on_hover_text(config::config_dir().join("settings.json").display().to_string());
                 });
             });
@@ -4501,15 +4502,34 @@ impl MarginApp {
                 add(ui);
             });
         };
-        setting(ui, "Interface", "Lists, sidebar, toolbar, buttons and menus. The size stays in a small range so the layout keeps its shape.", |ui| {
-            row(ui, "Font", &mut |ui| fonts_changed |= font_picker(ui, "ui-font", &mut self.settings.ui_font, false));
-            ui.add_space(4.0);
-            row(ui, "Size", &mut |ui| size_row(ui, &mut iface, MIN_UI_FONT..=MAX_UI_FONT, &[("Compact", 12.0), ("Default", DEFAULT_FONT), ("Large", 14.0)]));
+        // ---- language: the system's, or one chosen here (applies right away)
+        setting(ui, tr("Language"), tr("Menus, buttons and messages. Git's own messages stay in English."), |ui| {
+            use crate::i18n::Lang;
+            let chosen = self.settings.language.as_deref().and_then(Lang::from_id);
+            let system = crate::i18n::system();
+            let label = |l: Option<Lang>| match l {
+                None => tf!("System ({lang})", lang = system.native_name()),
+                Some(l) => l.native_name().to_string(),
+            };
+            egui::ComboBox::from_id_salt("language").selected_text(label(chosen)).width(220.0).show_ui(ui, |ui| {
+                for opt in std::iter::once(None).chain(Lang::ALL.into_iter().map(Some)) {
+                    if ui.selectable_label(chosen == opt, label(opt)).clicked() && chosen != opt {
+                        self.settings.language = opt.map(|l| l.id().to_string());
+                        crate::i18n::set(opt.unwrap_or(system));
+                        changed = true;
+                    }
+                }
+            });
         });
-        setting(ui, "Code and notes", "Diffs, notes and commit messages: the text you read.", |ui| {
-            row(ui, "Font", &mut |ui| fonts_changed |= font_picker(ui, "code-font", &mut self.settings.code_font, true));
+        setting(ui, tr("Interface"), tr("Lists, sidebar, toolbar, buttons and menus. The size stays in a small range so the layout keeps its shape."), |ui| {
+            row(ui, tr("Font"), &mut |ui| fonts_changed |= font_picker(ui, "ui-font", &mut self.settings.ui_font, false));
             ui.add_space(4.0);
-            row(ui, "Size", &mut |ui| size_row(ui, &mut code, MIN_FONT..=MAX_FONT, &[("Small", 12.0), ("Default", DEFAULT_FONT), ("Large", 15.0), ("Larger", 17.0)]));
+            row(ui, tr("Size"), &mut |ui| size_row(ui, &mut iface, MIN_UI_FONT..=MAX_UI_FONT, &[(tr("Compact"), 12.0), (tr("Default"), DEFAULT_FONT), (tr("Large"), 14.0)]));
+        });
+        setting(ui, tr("Code and notes"), tr("Diffs, notes and commit messages: the text you read."), |ui| {
+            row(ui, tr("Font"), &mut |ui| fonts_changed |= font_picker(ui, "code-font", &mut self.settings.code_font, true));
+            ui.add_space(4.0);
+            row(ui, tr("Size"), &mut |ui| size_row(ui, &mut code, MIN_FONT..=MAX_FONT, &[(tr("Small"), 12.0), (tr("Default"), DEFAULT_FONT), (tr("Large"), 15.0), (tr("Larger"), 17.0)]));
             ui.add_space(8.0);
             // preview, in a code-coloured box like the diff
             egui::Frame::new().fill(theme::BG_DARK()).corner_radius(4.0).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
@@ -4519,7 +4539,7 @@ impl MarginApp {
             });
         });
         ui.label(
-            egui::RichText::new("Any installed font. Characters a font lacks (e.g. Korean in a code font, emoji) still show, from the built-in and system fonts.")
+            egui::RichText::new(tr("Any installed font. Characters a font lacks (e.g. Korean in a code font, emoji) still show, from the built-in and system fonts."))
                 .small()
                 .color(theme::TEXT_DIM()),
         );
@@ -4535,7 +4555,7 @@ impl MarginApp {
         }
         changed |= save;
         let current = self.settings.theme.clone().unwrap_or_else(|| "margin".into());
-        for (title, dark) in [("Dark themes", true), ("Light themes", false)] {
+        for (title, dark) in [(tr("Dark themes"), true), (tr("Light themes"), false)] {
             setting(ui, title, "", |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = egui::vec2(12.0, 12.0);
@@ -4551,7 +4571,7 @@ impl MarginApp {
             });
         }
         ui.label(
-            egui::RichText::new("Material themes follow the Material Theme palettes (Material, Darker, Palenight, Ocean, Lighter); Solarized uses Ethan Schoonover's palette, One Light Atom's, and Gruvbox Pavel Pertsev's. Gruvbox Light and Sepia are warm, low-glare themes for long reading.")
+            egui::RichText::new(tr("Material themes follow the Material Theme palettes (Material, Darker, Palenight, Ocean, Lighter); Solarized uses Ethan Schoonover's palette, One Light Atom's, and Gruvbox Pavel Pertsev's. Gruvbox Light and Sepia are warm, low-glare themes for long reading."))
                 .small()
                 .color(theme::TEXT_DIM()),
         );
@@ -4563,17 +4583,17 @@ impl MarginApp {
         let last = self.rv.as_ref().and_then(|rv| rv.last_fetch).map(ago);
         setting(
             ui,
-            "Automatic fetch",
-            "Fetches all remotes (with prune) for the open repository, using your git credential helper or SSH agent. It never prompts; failures show in the toolbar.",
+            tr("Automatic fetch"),
+            tr("Fetches all remotes (with prune) for the open repository, using your git credential helper or SSH agent. It never prompts; failures show in the toolbar."),
             |ui| {
-                changed |= ui.checkbox(&mut self.settings.auto_fetch, "Fetch in the background").changed();
+                changed |= ui.checkbox(&mut self.settings.auto_fetch, tr("Fetch in the background")).changed();
                 ui.add_enabled_ui(self.settings.auto_fetch, |ui| {
                     ui.horizontal(|ui| {
                         ui.add_space(24.0);
-                        ui.label("Every");
+                        ui.label(tr("Every"));
                         changed |= ui.add(egui::DragValue::new(&mut self.settings.auto_fetch_minutes).range(1..=1440).speed(0.2).suffix(" min")).changed();
                         for m in [5, 15, 30, 60] {
-                            if ui.selectable_label(self.settings.auto_fetch_minutes == m, format!("{m} min")).clicked() {
+                            if ui.selectable_label(self.settings.auto_fetch_minutes == m, tf!("{m} min", m = m)).clicked() {
                                 self.settings.auto_fetch_minutes = m;
                                 changed = true;
                             }
@@ -4584,12 +4604,12 @@ impl MarginApp {
         );
         setting(
             ui,
-            "CI notifications",
-            "A system notification when a GitHub Actions run you started finishes, in any open repository (checked once a minute; GitHub doesn't count unchanged answers against your rate limit). Click it to see that branch.",
+            tr("CI notifications"),
+            tr("A system notification when a GitHub Actions run you started finishes, in any open repository (checked once a minute; GitHub doesn't count unchanged answers against your rate limit). Click it to see that branch."),
             |ui| {
                 use margin_core::config::CiNotify;
                 ui.horizontal(|ui| {
-                    for (v, label) in [(CiNotify::Failures, "Failures only"), (CiNotify::All, "Failures and passes"), (CiNotify::Off, "Off")] {
+                    for (v, label) in [(CiNotify::Failures, tr("Failures only")), (CiNotify::All, tr("Failures and passes")), (CiNotify::Off, tr("Off"))] {
                         if ui.radio(self.settings.ci_notify == v, label).clicked() && self.settings.ci_notify != v {
                             self.settings.ci_notify = v;
                             changed = true;
@@ -4598,10 +4618,10 @@ impl MarginApp {
                 });
             },
         );
-        setting(ui, "Last fetch", "", |ui| {
+        setting(ui, tr("Last fetch"), "", |ui| {
             ui.horizontal(|ui| {
-                ui.label(last.clone().unwrap_or_else(|| "never".into()));
-                if self.rv.is_some() && ui.small_button("Fetch now").clicked() {
+                ui.label(last.clone().unwrap_or_else(|| tr("never").into()));
+                if self.rv.is_some() && ui.small_button(tr("Fetch now")).clicked() {
                     actions.push(Action::Fetch);
                 }
             });
@@ -4615,17 +4635,17 @@ impl MarginApp {
         // ---- per repository: in Repository settings (repo menu)
         if let Some(rv) = &self.rv {
             let src = match self.settings.repo_tasks.get(&rv.repo_id).cloned().unwrap_or_default() {
-                TaskSource::Default => "the default below",
+                TaskSource::Default => tr("the default below"),
                 TaskSource::Off => "off",
-                TaskSource::Link { .. } => "its own ticket link",
-                TaskSource::Jira => "Jira",
-                TaskSource::Github => "GitHub Issues",
+                TaskSource::Link { .. } => tr("its own ticket link"),
+                TaskSource::Jira => tr("Jira"),
+                TaskSource::Github => tr("GitHub Issues"),
             };
             let name = rv.repo.name();
-            setting(ui, "Each repository", "Each repository can use GitHub Issues, Jira, its own ticket link, or none: repo menu (top left) → Repository settings…", |ui| {
+            setting(ui, tr("Each repository"), tr("Each repository can use GitHub Issues, Jira, its own ticket link, or none: repo menu (top left) → Repository settings…"), |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(format!("{name} uses {src}."));
-                    if ui.button("Repository settings…").clicked() {
+                    ui.label(tf!("{name} uses {src}.", name = name, src = src));
+                    if ui.button(tr("Repository settings…")).clicked() {
                         self.show_settings = false;
                         self.show_repo_settings = true;
                     }
@@ -4635,10 +4655,10 @@ impl MarginApp {
         // ---- default for repositories set to Default
         let example = self.settings.ticket_url.as_deref().and_then(|t| tasks::ticket_link(t, "PROJ-123"));
         let help = match &example {
-            Some(u) => format!("PROJ-123 opens {u}"),
+            Some(u) => tf!("PROJ-123 opens {u}", u = u),
             None => "A Jira site such as https://yourcompany.atlassian.net (keys open /browse/KEY), or for other trackers a link with {key}, e.g. https://linear.app/acme/issue/{key}.".into(),
         };
-        setting(ui, "Default ticket link (all repositories set to Default)", &help, |ui| {
+        setting(ui, tr("Default ticket link (all repositories set to Default)"), &help, |ui| {
             let mut t = self.settings.ticket_url.clone().unwrap_or_default();
             if ui.add(egui::TextEdit::singleline(&mut t).hint_text("https://yourcompany.atlassian.net").desired_width(f32::INFINITY)).changed() {
                 self.settings.ticket_url = Some(t.trim().to_string()).filter(|t| !t.is_empty());
@@ -4651,35 +4671,35 @@ impl MarginApp {
     fn settings_updates(&mut self, ui: &mut egui::Ui, actions: &mut Vec<Action>) -> bool {
         let mut changed = false;
         let here = update::can_install();
-        setting(ui, "Version", "", |ui| {
+        setting(ui, tr("Version"), "", |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(format!("Margin {}", env!("CARGO_PKG_VERSION")));
                 ui.add_space(8.0);
                 match &self.update {
                     UpdateState::Checking => {
                         ui.spinner();
-                        ui.weak("Checking…");
+                        ui.weak(tr("Checking…"));
                     }
                     UpdateState::UpToDate => {
-                        ui.label(egui::RichText::new("Up to date").color(theme::ADDED()));
+                        ui.label(egui::RichText::new(tr("Up to date")).color(theme::ADDED()));
                     }
                     UpdateState::Available(r) => {
-                        ui.label(egui::RichText::new(format!("Margin {} is available", r.version)).strong());
-                        let label = if here.is_ok() && r.package.is_some() { "Download and install" } else { "Download…" };
+                        ui.label(egui::RichText::new(tf!("Margin {version} is available", version = r.version)).strong());
+                        let label = if here.is_ok() && r.package.is_some() { tr("Download and install") } else { tr("Download…") };
                         if ui.button(label).clicked() {
                             actions.push(Action::DownloadUpdate);
                         }
-                        if ui.link("What's new").clicked() {
+                        if ui.link(tr("What's new")).clicked() {
                             actions.push(Action::OpenUrl(r.page.clone()));
                         }
                     }
                     UpdateState::Downloading(r) => {
                         ui.spinner();
-                        ui.weak(format!("Downloading Margin {}…", r.version));
+                        ui.weak(tf!("Downloading Margin {version}…", version = r.version));
                     }
                     UpdateState::Ready(r, _) => {
-                        ui.label(egui::RichText::new(format!("Margin {} is ready", r.version)).strong());
-                        if crate::widgets::primary_button(ui, "Restart to update").clicked() {
+                        ui.label(egui::RichText::new(tf!("Margin {version} is ready", version = r.version)).strong());
+                        if crate::widgets::primary_button(ui, tr("Restart to update")).clicked() {
                             actions.push(Action::RestartToUpdate { background: false });
                         }
                     }
@@ -4690,29 +4710,29 @@ impl MarginApp {
                 }
             });
         });
-        let last = self.state.update_checked_at.map(|t| margin_core::format_local(t)).unwrap_or_else(|| "never".into());
-        setting(ui, "Last checked", "", |ui| {
+        let last = self.state.update_checked_at.map(|t| margin_core::format_local(t)).unwrap_or_else(|| tr("never").into());
+        setting(ui, tr("Last checked"), "", |ui| {
             ui.horizontal(|ui| {
                 ui.label(&last);
                 let busy = matches!(self.update, UpdateState::Checking | UpdateState::Downloading(_));
-                if ui.add_enabled(!busy, egui::Button::new("Check now").small()).clicked() {
+                if ui.add_enabled(!busy, egui::Button::new(tr("Check now")).small()).clicked() {
                     actions.push(Action::CheckUpdate { manual: true });
                 }
             });
         });
         setting(
             ui,
-            "Automatic updates",
-            "Margin asks GitHub for the latest release every 4 hours. With automatic install on, a new version downloads in the background (checked against its checksum and signature) and replaces Margin when you quit, or right away with Restart to update.",
+            tr("Automatic updates"),
+            tr("Margin asks GitHub for the latest release every 4 hours. With automatic install on, a new version downloads in the background (checked against its checksum and signature) and replaces Margin when you quit, or right away with Restart to update."),
             |ui| {
-                changed |= ui.checkbox(&mut self.settings.update_check, "Check for updates every 4 hours").changed();
+                changed |= ui.checkbox(&mut self.settings.update_check, tr("Check for updates every 4 hours")).changed();
                 ui.add_enabled_ui(self.settings.update_check, |ui| {
-                    changed |= ui.checkbox(&mut self.settings.update_auto, "Download and install updates automatically").changed();
+                    changed |= ui.checkbox(&mut self.settings.update_auto, tr("Download and install updates automatically")).changed();
                     ui.add_enabled_ui(self.settings.update_auto, |ui| {
                         ui.indent("idle_restart", |ui| {
                             changed |= ui
-                                .checkbox(&mut self.settings.update_idle_restart, "Restart into the update while Margin is idle")
-                                .on_hover_text("After 10 minutes in the background with nothing unsaved and nothing running. Your tabs, window and panel sizes come back as they were.")
+                                .checkbox(&mut self.settings.update_idle_restart, tr("Restart into the update while Margin is idle"))
+                                .on_hover_text(tr("After 10 minutes in the background with nothing unsaved and nothing running. Your tabs, window and panel sizes come back as they were."))
                                 .changed();
                         });
                     });
@@ -4731,21 +4751,21 @@ impl MarginApp {
         let mut commits = !st.diff_collapse_commits;
         let mut staged = !st.diff_collapse_staged;
         let mut view_changed = false;
-        setting(ui, "Files expanded when a diff opens", "Click a file's header to expand or collapse it; that choice is kept while you work.", |ui| {
-            view_changed |= ui.checkbox(&mut commits, "In commits").changed();
-            view_changed |= ui.checkbox(&mut staged, "Staged changes").changed();
-            view_changed |= ui.checkbox(&mut st.diff_expand_unstaged, "Unstaged changes").changed();
+        setting(ui, tr("Files expanded when a diff opens"), tr("Click a file's header to expand or collapse it; that choice is kept while you work."), |ui| {
+            view_changed |= ui.checkbox(&mut commits, tr("In commits")).changed();
+            view_changed |= ui.checkbox(&mut staged, tr("Staged changes")).changed();
+            view_changed |= ui.checkbox(&mut st.diff_expand_unstaged, tr("Unstaged changes")).changed();
         });
         let mut ws = st.diff_ignore_ws;
         let mut split = st.diff_split;
-        setting(ui, "Layout", "Also switchable from the icons above every diff.", |ui| {
+        setting(ui, tr("Layout"), tr("Also switchable from the icons above every diff."), |ui| {
             ui.horizontal(|ui| {
-                view_changed |= ui.radio_value(&mut split, false, "Inline").changed();
-                view_changed |= ui.radio_value(&mut split, true, "Side by side").changed();
+                view_changed |= ui.radio_value(&mut split, false, tr("Inline")).changed();
+                view_changed |= ui.radio_value(&mut split, true, tr("Side by side")).changed();
             });
         });
-        setting(ui, "Whitespace", "Hide changes that only touch spaces, tabs or indentation (git diff -w). Staging single hunks is off while this is on.", |ui| {
-            view_changed |= ui.checkbox(&mut ws, "Ignore whitespace changes").changed();
+        setting(ui, tr("Whitespace"), tr("Hide changes that only touch spaces, tabs or indentation (git diff -w). Staging single hunks is off while this is on."), |ui| {
+            view_changed |= ui.checkbox(&mut ws, tr("Ignore whitespace changes")).changed();
         });
         if view_changed {
             st.diff_collapse_commits = !commits;
@@ -4761,20 +4781,20 @@ impl MarginApp {
     }
 
     fn sync_settings(&mut self, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
-        ui.label(egui::RichText::new("Sync folder").strong());
+        ui.label(egui::RichText::new(tr("Sync folder")).strong());
         ui.add_space(4.0);
         // Folder
         ui.horizontal_wrapped(|ui| {
-            ui.label("Folder:");
+            ui.label(tr("Folder:"));
             match &self.settings.sync_folder {
                 Some(f) => {
                     ui.label(egui::RichText::new(f).monospace().small());
-                    if ui.small_button("Clear").clicked() {
+                    if ui.small_button(tr("Clear")).clicked() {
                         actions.push(Action::SetSyncFolder(None));
                     }
                 }
                 None => {
-                    ui.weak("not set");
+                    ui.weak(tr("not set"));
                 }
             }
         });
@@ -4785,21 +4805,21 @@ impl MarginApp {
                 }
             }
             if crate::platform::can_pick_folder() {
-                if ui.small_button("Choose folder…").clicked()
-                    && let Some(p) = crate::platform::pick_folder("Choose the sync folder")
+                if ui.small_button(tr("Choose folder…")).clicked()
+                    && let Some(p) = crate::platform::pick_folder(tr("Choose the sync folder"))
                 {
                     actions.push(Action::SetSyncFolder(Some(p.display().to_string())));
                 }
             } else {
                 ui.add(egui::TextEdit::singleline(&mut self.sync_folder_input).hint_text("/path/to/synced/folder").desired_width(200.0));
-                if ui.small_button("Use").clicked() && !self.sync_folder_input.trim().is_empty() {
+                if ui.small_button(tr("Use")).clicked() && !self.sync_folder_input.trim().is_empty() {
                     actions.push(Action::SetSyncFolder(Some(self.sync_folder_input.trim().to_string())));
                 }
             }
         });
         ui.add_space(16.0);
         // This repository
-        ui.label(egui::RichText::new("This repository").strong());
+        ui.label(egui::RichText::new(tr("This repository")).strong());
         ui.add_space(4.0);
         self.repo_sync_ui(ui, actions);
     }
@@ -4839,11 +4859,11 @@ impl MarginApp {
             Some(None) => {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.weak("Checking…");
+                    ui.weak(tr("Checking…"));
                 });
             }
             Some(Some(Ok(who))) => {
-                ui.label(egui::RichText::new(format!("✓ Connected as {who}")).color(theme::ADDED()));
+                ui.label(egui::RichText::new(tf!("✓ Connected as {who}", who = who)).color(theme::ADDED()));
             }
             Some(Some(Err(e))) => {
                 ui.label(egui::RichText::new(format!("✗ {e}")).color(theme::ERROR()));
@@ -4863,28 +4883,28 @@ impl MarginApp {
         let host = if host.is_empty() { "github.com".to_string() } else { host };
         let found = config::github_token_with_source(&host);
         let gh_help = match &found {
-            Some((_, src)) => format!("Token for {host}: {src}. Used for pull request status, review threads and GitHub Issues."),
-            None => format!("No token for {host} yet. Create one at {host}/settings/tokens (classic: the repo scope; fine-grained: Pull requests, Issues and Contents, read and write), or sign in with the GitHub CLI (gh auth login)."),
+            Some((_, src)) => tf!("Token for {host}: {src}. Used for pull request status, review threads and GitHub Issues.", host = host, src = src),
+            None => tf!("No token for {host} yet. Create one at {host}/settings/tokens (classic: the repo scope; fine-grained: Pull requests, Issues and Contents, read and write), or sign in with the GitHub CLI (gh auth login).", host = host),
         };
         let mut gh_action: Option<&str> = None;
-        setting(ui, "GitHub", &gh_help, |ui| {
-            row(ui, "Host", &mut |ui| {
+        setting(ui, tr("GitHub"), &gh_help, |ui| {
+            row(ui, tr("Host"), &mut |ui| {
                 ui.add(egui::TextEdit::singleline(&mut self.acct_gh_host).hint_text("github.com").desired_width(260.0))
-                    .on_hover_text("github.com, or your GitHub Enterprise host");
+                    .on_hover_text(tr("github.com, or your GitHub Enterprise host"));
             });
-            row(ui, "Token", &mut |ui| {
-                let hint = if found.is_some() { "•••••••• (saved; type to replace)" } else { "ghp_… or github_pat_…" };
+            row(ui, tr("Token"), &mut |ui| {
+                let hint = if found.is_some() { tr("•••••••• (saved; type to replace)") } else { tr("ghp_… or github_pat_…") };
                 ui.add(egui::TextEdit::singleline(&mut self.acct_gh_token).password(true).hint_text(hint).desired_width(260.0));
             });
             ui.horizontal(|ui| {
                 ui.add_space(label_w + ui.spacing().item_spacing.x);
-                if ui.add_enabled(!self.acct_gh_token.trim().is_empty(), egui::Button::new("Save")).clicked() {
+                if ui.add_enabled(!self.acct_gh_token.trim().is_empty(), egui::Button::new(tr("Save"))).clicked() {
                     gh_action = Some("save");
                 }
-                if ui.add_enabled(found.is_some() || !self.acct_gh_token.trim().is_empty(), egui::Button::new("Test")).clicked() {
+                if ui.add_enabled(found.is_some() || !self.acct_gh_token.trim().is_empty(), egui::Button::new(tr("Test"))).clicked() {
                     gh_action = Some("test");
                 }
-                if found.as_ref().is_some_and(|(_, s)| *s == "saved in Margin") && ui.button("Remove").clicked() {
+                if found.as_ref().is_some_and(|(_, s)| *s == "saved in Margin") && ui.button(tr("Remove")).clicked() {
                     gh_action = Some("remove");
                 }
             });
@@ -4901,7 +4921,7 @@ impl MarginApp {
                         self.reload_accounts();
                         self.test_account("github");
                     }
-                    Err(e) => self.err(format!("Couldn't save the GitHub token: {e}")),
+                    Err(e) => self.err(tf!("Couldn't save the GitHub token: {e}", e = e)),
                 }
             }
             Some("test") => self.test_account("github"),
@@ -4919,43 +4939,43 @@ impl MarginApp {
         let mut j = self.acct_jira.clone().or_else(|| saved.clone()).unwrap_or_default();
         let has_token = !j.base_url.is_empty() && config::jira_token(&j).is_some();
         let jira_help = if from_file {
-            "Set in config.json; changing anything here takes over from it.".to_string()
+            tr("Set in config.json; changing anything here takes over from it.").to_string()
         } else if has_token {
-            "Ticket titles, status and My tasks for keys such as PROJ-123.".to_string()
+            tr("Ticket titles, status and My tasks for keys such as PROJ-123.").to_string()
         } else {
-            "Your Jira site, and an API token: Jira Cloud tokens are made at id.atlassian.com → Security → API tokens; Data Center uses a personal access token (profile → Personal Access Tokens).".to_string()
+            tr("Your Jira site, and an API token: Jira Cloud tokens are made at id.atlassian.com → Security → API tokens; Data Center uses a personal access token (profile → Personal Access Tokens).").to_string()
         };
         let mut jira_action: Option<&str> = None;
-        setting(ui, "Jira", &jira_help, |ui| {
-            row(ui, "Site", &mut |ui| {
+        setting(ui, tr("Jira"), &jira_help, |ui| {
+            row(ui, tr("Site"), &mut |ui| {
                 ui.add(egui::TextEdit::singleline(&mut j.base_url).hint_text("https://yourcompany.atlassian.net").desired_width(260.0));
             });
-            row(ui, "Type", &mut |ui| {
-                ui.radio_value(&mut j.flavor, JiraFlavor::Cloud, "Cloud");
-                ui.radio_value(&mut j.flavor, JiraFlavor::DataCenter, "Data Center / Server");
+            row(ui, tr("Type"), &mut |ui| {
+                ui.radio_value(&mut j.flavor, JiraFlavor::Cloud, tr("Cloud"));
+                ui.radio_value(&mut j.flavor, JiraFlavor::DataCenter, tr("Data Center / Server"));
             });
             if j.flavor == JiraFlavor::Cloud {
-                row(ui, "Email", &mut |ui| {
+                row(ui, tr("Email"), &mut |ui| {
                     let mut e = j.email.clone().unwrap_or_default();
-                    if ui.add(egui::TextEdit::singleline(&mut e).hint_text("you@company.com").desired_width(260.0)).changed() {
+                    if ui.add(egui::TextEdit::singleline(&mut e).hint_text(tr("you@company.com")).desired_width(260.0)).changed() {
                         j.email = Some(e.trim().to_string()).filter(|e| !e.is_empty());
                     }
                 });
             }
-            row(ui, "API token", &mut |ui| {
-                let hint = if has_token { "•••••••• (saved; type to replace)" } else { "API token" };
+            row(ui, tr("API token"), &mut |ui| {
+                let hint = if has_token { tr("•••••••• (saved; type to replace)") } else { "API token" };
                 ui.add(egui::TextEdit::singleline(&mut self.acct_jira_token).password(true).hint_text(hint).desired_width(260.0));
             });
             ui.horizontal(|ui| {
                 ui.add_space(label_w + ui.spacing().item_spacing.x);
                 let ready = j.base_url.starts_with("http") && (j.flavor == JiraFlavor::DataCenter || j.email.is_some());
-                if ui.add_enabled(ready && (!self.acct_jira_token.trim().is_empty() || has_token), egui::Button::new("Save")).clicked() {
+                if ui.add_enabled(ready && (!self.acct_jira_token.trim().is_empty() || has_token), egui::Button::new(tr("Save"))).clicked() {
                     jira_action = Some("save");
                 }
-                if ui.add_enabled(ready && has_token, egui::Button::new("Test")).clicked() {
+                if ui.add_enabled(ready && has_token, egui::Button::new(tr("Test"))).clicked() {
                     jira_action = Some("test");
                 }
-                if (self.settings.jira.is_some() || has_token) && ui.button("Remove").clicked() {
+                if (self.settings.jira.is_some() || has_token) && ui.button(tr("Remove")).clicked() {
                     jira_action = Some("remove");
                 }
             });
@@ -4971,7 +4991,7 @@ impl MarginApp {
                 if !token.trim().is_empty()
                     && let Err(e) = config::store_secret("margin-jira", &config::jira_account(&j), &token)
                 {
-                    self.err(format!("Couldn't save the Jira token: {e}"));
+                    self.err(tf!("Couldn't save the Jira token: {e}", e = e));
                     return;
                 }
                 self.settings.jira = Some(j);
@@ -4990,7 +5010,7 @@ impl MarginApp {
             _ => {}
         }
         ui.label(
-            egui::RichText::new(format!("Tokens are kept in {}, not in Margin's settings files.", margin_core::platform::secrets::store_name()))
+            egui::RichText::new(tf!("Tokens are kept in {store}, not in Margin's settings files.", store = margin_core::platform::secrets::store_name()))
             .small()
             .color(theme::TEXT_DIM()),
         );
@@ -5009,14 +5029,14 @@ impl MarginApp {
                     let token = if typed.is_empty() { config::github_token(&host) } else { Some(typed) };
                     let result = match token {
                         Some(t) => GitHub::whoami(&host, &t, api.as_deref()).map_err(|e| e.0),
-                        None => Err(format!("no token for {host}")),
+                        None => Err(tf!("no token for {host}", host = host)),
                     };
                     Msg::AccountTest { which: "github", result }
                 });
             }
             _ => {
                 let Some(j) = self.cfg.jira.clone() else {
-                    self.acct_test.insert(which, Some(Err("Jira isn't set up".into())));
+                    self.acct_test.insert(which, Some(Err(tr("Jira isn't set up").into())));
                     return;
                 };
                 self.jobs.spawn(move || {
@@ -5048,10 +5068,10 @@ impl MarginApp {
                 ui.add(crate::icons::image(ui.ctx(), crate::icons::Icon::Repo, 18.0, theme::TEXT()));
                 ui.heading(&name);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Close").clicked() {
+                    if ui.button(tr("Close")).clicked() {
                         close = true;
                     }
-                    ui.label(egui::RichText::new("Repository settings · saved automatically").small().color(theme::TEXT_DIM()));
+                    ui.label(egui::RichText::new(tr("Repository settings · saved automatically")).small().color(theme::TEXT_DIM()));
                 });
             });
             ui.separator();
@@ -5059,7 +5079,7 @@ impl MarginApp {
                 ui.set_width(w - 14.0);
                 ui.add_space(6.0);
                 self.repo_tasks_ui(ui, actions);
-                ui.label(egui::RichText::new("Notes sync").strong());
+                ui.label(egui::RichText::new(tr("Notes sync")).strong());
                 ui.add_space(4.0);
                 self.repo_sync_ui(ui, actions);
                 ui.add_space(16.0);
@@ -5080,28 +5100,28 @@ impl MarginApp {
         let cur = self.settings.repo_tasks.get(&rv.repo_id).cloned().unwrap_or_default();
         let mut pick = cur.clone();
         let help = match &cur {
-            TaskSource::Default => "Uses the app-wide default: Jira (Settings → Accounts), else the default ticket link (Settings → Tasks).".to_string(),
-            TaskSource::Off => "No task keys or ticket links in this repository.".to_string(),
+            TaskSource::Default => tr("Uses the app-wide default: Jira (Settings → Accounts), else the default ticket link (Settings → Tasks).").to_string(),
+            TaskSource::Off => tr("No task keys or ticket links in this repository.").to_string(),
             TaskSource::Link { .. } => "Keys such as PROJ-123 link to this site, or to a link with {key}.".to_string(),
-            TaskSource::Jira => if jira { "Titles and status from Jira (Settings → Accounts).".into() } else { "Jira isn't connected yet (Settings → Accounts): keys won't link.".into() },
+            TaskSource::Jira => if jira { tr("Titles and status from Jira (Settings → Accounts).").into() } else { tr("Jira isn't connected yet (Settings → Accounts): keys won't link.").into() },
             TaskSource::Github => {
                 if has_gh {
-                    "Issues of this repository on GitHub: #123 in commits, and branches like 123-fix or feature/123-x (pull request numbers are skipped). Titles, state and My tasks come from GitHub.".into()
+                    tr("Issues of this repository on GitHub: #123 in commits, and branches like 123-fix or feature/123-x (pull request numbers are skipped). Titles, state and My tasks come from GitHub.").into()
                 } else {
-                    "This repository has no GitHub remote (origin).".into()
+                    tr("This repository has no GitHub remote (origin).").into()
                 }
             }
         };
-        setting(ui, "Tasks", &help, |ui| {
+        setting(ui, tr("Tasks"), &help, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.radio_value(&mut pick, TaskSource::Default, "Default");
-                ui.add_enabled_ui(has_gh, |ui| ui.radio_value(&mut pick, TaskSource::Github, "GitHub Issues"));
-                ui.radio_value(&mut pick, TaskSource::Jira, "Jira");
+                ui.radio_value(&mut pick, TaskSource::Default, tr("Default"));
+                ui.add_enabled_ui(has_gh, |ui| ui.radio_value(&mut pick, TaskSource::Github, tr("GitHub Issues")));
+                ui.radio_value(&mut pick, TaskSource::Jira, tr("Jira"));
                 let is_link = matches!(pick, TaskSource::Link { .. });
-                if ui.radio(is_link, "Ticket link").clicked() && !is_link {
+                if ui.radio(is_link, tr("Ticket link")).clicked() && !is_link {
                     pick = TaskSource::Link { url: self.settings.ticket_url.clone().unwrap_or_default() };
                 }
-                ui.radio_value(&mut pick, TaskSource::Off, "Off");
+                ui.radio_value(&mut pick, TaskSource::Off, tr("Off"));
             });
             if let TaskSource::Link { url } = &mut pick {
                 ui.add(egui::TextEdit::singleline(url).hint_text("https://linear.app/acme/issue/{key}").desired_width(f32::INFINITY));
@@ -5110,19 +5130,19 @@ impl MarginApp {
         // what this means right now, and the way to fix it if nothing links
         let jira_site = self.cfg.jira.as_ref().map(|j| j.base_url.clone()).unwrap_or_default();
         let (line, ok) = match &cur {
-            TaskSource::Default | TaskSource::Jira if jira => (format!("Keys such as PROJ-123 link to Jira ({jira_site}), with titles and status."), true),
-            TaskSource::Default if self.settings.ticket_url.is_some() => ("Keys such as PROJ-123 link to the default ticket link (no titles: connect Jira for those).".to_string(), true),
-            TaskSource::Default | TaskSource::Jira => ("Jira isn't connected: keys such as PROJ-123 don't link yet.".to_string(), false),
-            TaskSource::Github if rv.github.is_some() => ("#123 links to GitHub Issues. Keys such as PROJ-123 aren't linked in this repository.".to_string(), true),
-            TaskSource::Github => ("GitHub isn't connected for this repository: #123 links, but without titles.".to_string(), false),
-            TaskSource::Link { .. } => ("Keys link to the address above (no titles).".to_string(), true),
+            TaskSource::Default | TaskSource::Jira if jira => (tf!("Keys such as PROJ-123 link to Jira ({jira_site}), with titles and status.", jira_site = jira_site), true),
+            TaskSource::Default if self.settings.ticket_url.is_some() => (tr("Keys such as PROJ-123 link to the default ticket link (no titles: connect Jira for those).").to_string(), true),
+            TaskSource::Default | TaskSource::Jira => (tr("Jira isn't connected: keys such as PROJ-123 don't link yet.").to_string(), false),
+            TaskSource::Github if rv.github.is_some() => (tr("#123 links to GitHub Issues. Keys such as PROJ-123 aren't linked in this repository.").to_string(), true),
+            TaskSource::Github => (tr("GitHub isn't connected for this repository: #123 links, but without titles.").to_string(), false),
+            TaskSource::Link { .. } => (tr("Keys link to the address above (no titles).").to_string(), true),
             TaskSource::Off => (String::new(), true),
         };
         if !line.is_empty() {
             ui.horizontal_wrapped(|ui| {
                 ui.label(egui::RichText::new(if ok { "✓" } else { "!" }).color(if ok { theme::ADDED() } else { theme::ACCENT() }));
                 ui.label(egui::RichText::new(line).color(theme::TEXT_DIM()));
-                if !ok && ui.link("Settings → Accounts").clicked() {
+                if !ok && ui.link(tr("Settings → Accounts")).clicked() {
                     self.settings_tab = SettingsTab::Accounts;
                     self.show_repo_settings = false;
                     self.show_settings = true;
@@ -5142,19 +5162,19 @@ impl MarginApp {
         let Some(snap) = &rv.snap else { return };
         let f = &rv.graph_filter;
         let (shown, total) = f.counts(&snap.refs);
-        let help = "Also from the eye next to each branch in the sidebar. Saved for this repository (and its worktrees).";
-        setting(ui, "Branches in the history", help, |ui| {
-            ui.label(format!("{shown} of {total} branches shown{}", if f.hide_tags { " · tags hidden" } else { "" }));
+        let help = tr("Also from the eye next to each branch in the sidebar. Saved for this repository (and its worktrees).");
+        setting(ui, tr("Branches in the history"), help, |ui| {
+            ui.label(format!("{}{}", tf!("{shown} of {total} branches shown", shown = shown, total = total), if f.hide_tags { tr(" · tags hidden") } else { "" }));
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Major branches only").on_hover_text("The current branch and its upstream, and main / master / develop / …").clicked() {
+                if ui.button(tr("Major branches only")).on_hover_text(tr("The current branch and its upstream, and main / master / develop / …")).clicked() {
                     actions.push(Action::SetGraphFilter(HistoryFilter::reset(false, f.hide_tags)));
                 }
-                if ui.button("Show all branches").clicked() {
+                if ui.button(tr("Show all branches")).clicked() {
                     actions.push(Action::SetGraphFilter(HistoryFilter::reset(true, f.hide_tags)));
                 }
                 let mut nf = f.clone();
                 let mut hide = f.hide_tags;
-                if ui.checkbox(&mut hide, "Hide tags").changed() {
+                if ui.checkbox(&mut hide, tr("Hide tags")).changed() {
                     nf.hide_tags = hide;
                     actions.push(Action::SetGraphFilter(nf));
                 }
@@ -5169,21 +5189,21 @@ impl MarginApp {
         let Some(rv) = &self.rv else { return };
         let on = self.settings.synced_repos.contains(&rv.repo_id);
         let mut want = on;
-        if ui.checkbox(&mut want, format!("Sync notes for {}", rv.repo.name())).changed() {
+        if ui.checkbox(&mut want, tf!("Sync notes for {repo}", repo = rv.repo.name())).changed() {
             actions.push(Action::SetNotesSync(want));
         }
         let (text, color) = sync_status_text(rv);
         if !text.is_empty() {
             ui.horizontal_wrapped(|ui| {
                 ui.label(egui::RichText::new(text).small().color(color));
-                if matches!(rv.sync_state, RepoSync::Active { .. }) && ui.small_button("Sync now").clicked() {
+                if matches!(rv.sync_state, RepoSync::Active { .. }) && ui.small_button(tr("Sync now")).clicked() {
                     actions.push(Action::SyncNow);
                 }
             });
         }
         let n = self.settings.synced_repos.len();
         if n > 0 {
-            ui.label(egui::RichText::new(format!("{n} repositor{} with sync on", if n == 1 { "y" } else { "ies" })).small().color(theme::TEXT_DIM()));
+            ui.label(egui::RichText::new(tfn!(n, "{n} repository with sync on", "{n} repositories with sync on")).small().color(theme::TEXT_DIM()));
         }
     }
 }
@@ -5193,11 +5213,11 @@ pub fn sync_status_text(rv: &RepoView) -> (String, egui::Color32) {
     use margin_core::sync::RepoSync;
     match &rv.sync_state {
         RepoSync::Off => (String::new(), theme::TEXT_DIM()),
-        RepoSync::NoFolder => ("Sync is on, but no sync folder is set (or it's not available)".into(), theme::ACCENT()),
+        RepoSync::NoFolder => (tr("Sync is on, but no sync folder is set (or it's not available)").into(), theme::ACCENT()),
         RepoSync::Active { remote } => match &rv.sync.lock().unwrap().last {
-            None => (format!("Syncing with {}", remote.display()), theme::TEXT_DIM()),
-            Some((t, Ok(_))) => (format!("Synced {} · {}", ago(*t), remote.display()), theme::ADDED()),
-            Some((_, Err(e))) => (format!("Sync failed: {e}"), theme::ERROR()),
+            None => (tf!("Syncing with {folder}", folder = remote.display()), theme::TEXT_DIM()),
+            Some((t, Ok(_))) => (tf!("Synced {ago} · {folder}", ago = ago(*t), folder = remote.display()), theme::ADDED()),
+            Some((_, Err(e))) => (tf!("Sync failed: {e}", e = e), theme::ERROR()),
         },
     }
 }
@@ -5206,9 +5226,9 @@ pub fn sync_status_text(rv: &RepoView) -> (String, egui::Color32) {
 fn ago(t: std::time::Instant) -> String {
     let s = t.elapsed().as_secs();
     match s {
-        0..=59 => "just now".into(),
-        60..=3599 => format!("{} min ago", s / 60),
-        _ => format!("{} h ago", s / 3600),
+        0..=59 => tr("just now").into(),
+        60..=3599 => tf!("{n} min ago", n = s / 60),
+        _ => tf!("{n} h ago", n = s / 3600),
     }
 }
 
@@ -5263,10 +5283,10 @@ fn open_url(url: &str, app: &mut MarginApp) {
         return;
     }
     if !margin_core::markdown::link_allowed(url) || !(url.starts_with("http") || url.starts_with("mailto:")) {
-        return app.err(format!("Refusing to open {url}"));
+        return app.err(tf!("Refusing to open {url}", url = url));
     }
     if let Err(e) = crate::platform::open_url(url) {
-        app.err(format!("open {url}: {e}"));
+        app.err(tf!("open {url}: {e}", url = url, e = e));
     }
 }
 
@@ -5340,7 +5360,7 @@ fn count_button(ui: &mut egui::Ui, icon: crate::icons::Icon, word: &str, n: u32,
 /// is on) and the word, always the same width.
 fn fetch_button(ui: &mut egui::Ui, auto: bool, fetching: bool, isz: f32) -> egui::Response {
     let icon_id = egui::IdSalt::new("toolbar-fetch-icon");
-    let r = egui::Button::new((egui::Atom::custom(icon_id, egui::vec2(isz, isz)), "Fetch")).atom_ui(ui);
+    let r = egui::Button::new((egui::Atom::custom(icon_id, egui::vec2(isz, isz)), tr("Fetch"))).atom_ui(ui);
     if let Some(ir) = r.rect(icon_id) {
         let tint = if ui.is_enabled() || fetching { theme::TEXT() } else { theme::TEXT_DIM() };
         let tex = crate::icons::texture(ui.ctx(), crate::icons::Icon::Sync, isz);
@@ -5358,4 +5378,65 @@ fn fetch_button(ui: &mut egui::Ui, auto: bool, fetching: bool, isz: f32) -> egui
         }
     }
     r.response
+}
+
+/// Names of git operations (`op` labels): English inside, shown with
+/// `tr_dyn` in the busy line, status messages and Undo; listed for the
+/// translation test.
+#[cfg(test)]
+#[allow(dead_code)]
+fn op_label_texts() -> Vec<String> {
+    use crate::i18n::tr_dyn;
+    vec![
+        tr_dyn("merge"),
+        tr_dyn("rebase"),
+        tr_dyn("cherry-pick"),
+        tr_dyn("revert"),
+        tr_dyn("Add remote"),
+        tr_dyn("Add worktree"),
+        tr_dyn("Branch from stash"),
+        tr_dyn("Checkout"),
+        tr_dyn("Cherry-pick"),
+        tr_dyn("Commit"),
+        tr_dyn("Create branch"),
+        tr_dyn("Create tag"),
+        tr_dyn("Delete branch"),
+        tr_dyn("Delete branches"),
+        tr_dyn("Delete remote branch"),
+        tr_dyn("Delete remote tag"),
+        tr_dyn("Delete tag"),
+        tr_dyn("Discard"),
+        tr_dyn("Fetch"),
+        tr_dyn("Fix up"),
+        tr_dyn("Git flow init"),
+        tr_dyn("Merge"),
+        tr_dyn("Prune worktrees"),
+        tr_dyn("Pull"),
+        tr_dyn("Pull --rebase"),
+        tr_dyn("Push"),
+        tr_dyn("Push branch"),
+        tr_dyn("Push tag"),
+        tr_dyn("Push tags"),
+        tr_dyn("Rebase"),
+        tr_dyn("Remove remote"),
+        tr_dyn("Remove worktree"),
+        tr_dyn("Rename branch"),
+        tr_dyn("Rename remote"),
+        tr_dyn("Reset"),
+        tr_dyn("Resolve"),
+        tr_dyn("Revert"),
+        tr_dyn("Set remote URL"),
+        tr_dyn("Set upstream"),
+        tr_dyn("Skip commit"),
+        tr_dyn("Start over"),
+        tr_dyn("Stage"),
+        tr_dyn("Stash"),
+        tr_dyn("Stash apply"),
+        tr_dyn("Stash drop"),
+        tr_dyn("Stash pop"),
+        tr_dyn("Submodule sync"),
+        tr_dyn("Submodule update"),
+        tr_dyn("Unstage"),
+        tr_dyn("Hunk"),
+    ]
 }

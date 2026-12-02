@@ -4,6 +4,7 @@
 //! file resolved. Files one side deleted get keep / delete. When every file
 //! is resolved, continue (or abort) the operation from the header.
 
+use crate::i18n::tr;
 use crate::app::{Action, RepoView};
 use crate::theme;
 use eframe::egui::{self, RichText, Ui};
@@ -80,22 +81,22 @@ impl Conflicts {
 /// The two sides' names: in a rebase "ours" is the branch being rebased onto.
 fn side_names(op: Option<&str>) -> (&'static str, &'static str) {
     match op {
-        Some("rebase") => ("Rebasing onto", "Your commit"),
-        _ => ("Current", "Incoming"),
+        Some("rebase") => (tr("Rebasing onto"), tr("Your commit")),
+        _ => (tr("Current"), tr("Incoming")),
     }
 }
 
 fn kind_text(k: Kind, op: Option<&str>) -> &'static str {
     let rebase = op == Some("rebase");
     match k {
-        Kind::Both => "both changed",
-        Kind::DeletedByUs if rebase => "deleted upstream",
-        Kind::DeletedByUs => "deleted on current",
-        Kind::DeletedByThem if rebase => "deleted by your commit",
-        Kind::DeletedByThem => "deleted on incoming",
-        Kind::BothDeleted => "deleted on both",
-        Kind::AddedByUs => "only on current",
-        Kind::AddedByThem => "only on incoming",
+        Kind::Both => tr("both changed"),
+        Kind::DeletedByUs if rebase => tr("deleted upstream"),
+        Kind::DeletedByUs => tr("deleted on current"),
+        Kind::DeletedByThem if rebase => tr("deleted by your commit"),
+        Kind::DeletedByThem => tr("deleted on incoming"),
+        Kind::BothDeleted => tr("deleted on both"),
+        Kind::AddedByUs => tr("only on current"),
+        Kind::AddedByThem => tr("only on incoming"),
     }
 }
 
@@ -142,7 +143,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<Action>) {
         ui.add_space(6.0);
         let total = files.len() + c.resolved.len();
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("Resolved {}/{total}", c.resolved.len())).small().color(theme::TEXT_DIM()));
+            ui.label(RichText::new(tf!("Resolved {done}/{total}", done = c.resolved.len(), total = total)).small().color(theme::TEXT_DIM()));
             ui.add(egui::ProgressBar::new(if total == 0 { 1.0 } else { c.resolved.len() as f32 / total as f32 }).desired_height(4.0));
         });
         ui.add_space(4.0);
@@ -169,7 +170,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<Action>) {
             }
             if !c.resolved.is_empty() {
                 ui.add_space(8.0);
-                ui.label(RichText::new("RESOLVED").small().color(theme::TEXT_DIM()));
+                ui.label(RichText::new(tr("RESOLVED")).small().color(theme::TEXT_DIM()));
                 for p in &c.resolved {
                     ui.horizontal(|ui| {
                         ui.add_space(6.0);
@@ -191,7 +192,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<Action>) {
             ui.add_space(20.0);
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.weak("Saving…");
+                ui.weak(tr("Saving…"));
             });
             return;
         }
@@ -222,7 +223,7 @@ fn load(repo: &margin_core::git::Repo, path: &str, kind: Kind, mtime: Option<Sys
 fn header(ui: &mut Ui, c: &mut Conflicts, op: Option<&str>, left: usize, actions: &mut Vec<Action>) {
     ui.horizontal_wrapped(|ui| {
         let editing = matches!(c.loaded.as_ref().map(|l| &l.body), Some(Body::Parts { editing: Some(_), .. }));
-        if ui.button("‹ History").on_hover_text("Back to the history (Esc). Your choices in this file are kept until you switch files.").clicked()
+        if ui.button(tr("‹ History")).on_hover_text(tr("Back to the history (Esc). Your choices in this file are kept until you switch files.")).clicked()
             || (!editing && ui.input(|i| i.key_pressed(egui::Key::Escape)) && ui.memory(|m| m.focused().is_none()))
         {
             actions.push(Action::CloseConflicts);
@@ -231,51 +232,51 @@ fn header(ui: &mut Ui, c: &mut Conflicts, op: Option<&str>, left: usize, actions
         let sz = ui.text_style_height(&egui::TextStyle::Body);
         ui.add(crate::icons::image(ui.ctx(), crate::icons::Icon::Alert, sz, theme::ERROR()));
         let title = match op {
-            Some(op) => format!("Resolve conflicts · {op} in progress"),
-            None => "Resolve conflicts".to_string(),
+            Some(op) => tf!("Resolve conflicts · {op} in progress", op = crate::i18n::tr_dyn(op)),
+            None => tr("Resolve conflicts").to_string(),
         };
         ui.label(RichText::new(title).strong());
         ui.label(
             RichText::new(match left {
-                0 => "all files resolved".to_string(),
-                1 => "1 file left".to_string(),
-                n => format!("{n} files left"),
+                0 => tr("all files resolved").to_string(),
+                1 => tr("1 file left").to_string(),
+                n => tf!("{n} files left", n = n),
             })
             .color(theme::TEXT_DIM()),
         );
         let Some(op) = op else { return };
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let verb = match op {
-                "merge" => "Commit merge",
-                _ => "Continue",
+                "merge" => tr("Commit merge"),
+                _ => tr("Continue"),
             };
             let cont = ui.add_enabled(left == 0, egui::Button::new(RichText::new(verb).strong()).fill(if left == 0 { theme::ACCENT() } else { theme::BADGE() }));
             let cont = if left == 0 {
                 cont.on_hover_text(match op {
-                    "merge" => "Commit the merge with its usual message".to_string(),
-                    "rebase" => "Go on with the rebase (the next commits may stop again)".to_string(),
-                    _ => format!("Finish the {op}"),
+                    "merge" => tr("Commit the merge with its usual message").to_string(),
+                    "rebase" => tr("Go on with the rebase (the next commits may stop again)").to_string(),
+                    _ => tf!("Finish the {op}", op = crate::i18n::tr_dyn(&op)),
                 })
             } else {
-                cont.on_disabled_hover_text("Resolve every file first")
+                cont.on_disabled_hover_text(tr("Resolve every file first"))
             };
             if cont.clicked() {
                 let op = op.to_string();
                 c.finishing = true;
-                actions.push(git(&format!("Continue {op}"), move |r| r.operation(&op, "continue")));
+                actions.push(git(&tf!("Continue {op}", op = crate::i18n::tr_dyn(&op)), move |r| r.operation(&op, "continue")));
             }
-            if op == "rebase" && ui.button("Skip commit").on_hover_text("Leave this commit out and go on with the rebase").clicked() {
+            if op == "rebase" && ui.button(tr("Skip commit")).on_hover_text(tr("Leave this commit out and go on with the rebase")).clicked() {
                 actions.push(Action::Confirm {
-                    msg: "Skip this commit? Its changes are left out of the rebased branch.".into(),
+                    msg: tr("Skip this commit? Its changes are left out of the rebased branch.").into(),
                     action: Box::new(git("Skip commit", |r| r.operation("rebase", "skip"))),
                 });
             }
-            if ui.button(format!("Abort {op}")).on_hover_text(format!("Stop the {op} and put everything back as it was before it")).clicked() {
+            if ui.button(tf!("Abort {op}", op = crate::i18n::tr_dyn(&op))).on_hover_text(tf!("Stop the {op} and put everything back as it was before it", op = crate::i18n::tr_dyn(&op))).clicked() {
                 let o = op.to_string();
                 c.finishing = true;
                 actions.push(Action::Confirm {
-                    msg: format!("Abort the {op}? Conflicts you resolved are dropped and the branch goes back to how it was."),
-                    action: Box::new(git(&format!("Abort {op}"), move |r| r.operation(&o, "abort"))),
+                    msg: tf!("Abort the {op}? Conflicts you resolved are dropped and the branch goes back to how it was.", op = crate::i18n::tr_dyn(&op)),
+                    action: Box::new(git(&tf!("Abort {op}", op = crate::i18n::tr_dyn(&op)), move |r| r.operation(&o, "abort"))),
                 });
             }
         });
@@ -286,19 +287,19 @@ fn all_done(ui: &mut Ui, c: &mut Conflicts, op: Option<&str>, actions: &mut Vec<
     ui.add_space(40.0);
     ui.vertical_centered(|ui| {
         ui.label(RichText::new("✓").size(28.0).color(theme::ADDED()));
-        ui.label(RichText::new("No conflicts left").heading());
+        ui.label(RichText::new(tr("No conflicts left")).heading());
         ui.add_space(4.0);
         match op {
             Some("merge") => {
-                ui.weak("Commit the merge to finish it.");
+                ui.weak(tr("Commit the merge to finish it."));
             }
             Some(op) => {
-                ui.weak(format!("Continue the {op} to finish it."));
+                ui.weak(tf!("Continue the {op} to finish it.", op = crate::i18n::tr_dyn(&op)));
             }
             None => {
-                ui.weak("Review the changes and commit them when you're ready.");
+                ui.weak(tr("Review the changes and commit them when you're ready."));
                 ui.add_space(8.0);
-                if ui.button("Back to the history").clicked() {
+                if ui.button(tr("Back to the history")).clicked() {
                     actions.push(Action::CloseConflicts);
                 }
             }
@@ -321,8 +322,8 @@ fn file_view(ui: &mut Ui, c: &mut Conflicts, workdir: &std::path::Path, path: &s
         ui.label(RichText::new(kind_text(kind, op)).small().color(theme::TEXT_DIM()));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if let Body::Parts { parts, choices, .. } = &l.body {
-                let b = ui.add_enabled(all_chosen, egui::Button::new(RichText::new("Mark resolved").strong()).fill(if all_chosen { theme::ACCENT() } else { theme::BADGE() }));
-                let b = if all_chosen { b.on_hover_text("Save the file and stage it") } else { b.on_disabled_hover_text("Choose what to keep for every conflict first") };
+                let b = ui.add_enabled(all_chosen, egui::Button::new(RichText::new(tr("Mark resolved")).strong()).fill(if all_chosen { theme::ACCENT() } else { theme::BADGE() }));
+                let b = if all_chosen { b.on_hover_text(tr("Save the file and stage it")) } else { b.on_disabled_hover_text(tr("Choose what to keep for every conflict first")) };
                 if b.clicked() {
                     let text = conflict::assemble(parts, choices);
                     let p = p.clone();
@@ -330,39 +331,39 @@ fn file_view(ui: &mut Ui, c: &mut Conflicts, workdir: &std::path::Path, path: &s
                     wait = true;
                 }
             }
-            ui.menu_button("Whole file ▾", |ui| {
+            ui.menu_button(tr("Whole file ▾"), |ui| {
                 if kind != Kind::BothDeleted {
                     let take = |side: Side| {
                         let p = p.clone();
                         git("Resolve", move |r| r.conflict_take(&p, side, kind).map(|_| String::new()))
                     };
-                    if ui.button(format!("Use {} version", cur.to_lowercase())).clicked() {
+                    if ui.button(tf!("Use {side} version", side = crate::i18n::lower(cur))).clicked() {
                         actions.push(take(Side::Ours));
                         wait = true;
                         ui.close();
                     }
-                    if ui.button(format!("Use {} version", inc.to_lowercase())).clicked() {
+                    if ui.button(tf!("Use {side} version", side = crate::i18n::lower(inc))).clicked() {
                         actions.push(take(Side::Theirs));
                         wait = true;
                         ui.close();
                     }
                     ui.separator();
                 }
-                if kind == Kind::Both && ui.button("Start over").on_hover_text("Put the conflict markers back as git wrote them (with the common ancestor), dropping edits").clicked() {
+                if kind == Kind::Both && ui.button(tr("Start over")).on_hover_text(tr("Put the conflict markers back as git wrote them (with the common ancestor), dropping edits")).clicked() {
                     let p = p.clone();
                     actions.push(Action::Confirm {
-                        msg: format!("Start {p} over? Edits to the file since the conflict are dropped."),
+                        msg: tf!("Start {p} over? Edits to the file since the conflict are dropped.", p = p),
                         action: Box::new(git("Start over", move |r| r.conflict_restart(&p).map(|_| String::new()))),
                     });
                     ui.close();
                 }
-                if ui.button("Mark resolved as it is").on_hover_text("Stage the file as it is now in the working directory").clicked() {
+                if ui.button(tr("Mark resolved as it is")).on_hover_text(tr("Stage the file as it is now in the working directory")).clicked() {
                     let p = p.clone();
                     actions.push(git("Resolve", move |r| r.stage(&[&p]).map(|_| String::new())));
                     wait = true;
                     ui.close();
                 }
-                if !matches!(l.body, Body::OneSide(None)) && ui.button("Open in default app").clicked() {
+                if !matches!(l.body, Body::OneSide(None)) && ui.button(tr("Open in default app")).clicked() {
                     actions.push(Action::OpenPath { path: workdir.join(&p), terminal: false });
                     ui.close();
                 }
@@ -376,8 +377,8 @@ fn file_view(ui: &mut Ui, c: &mut Conflicts, workdir: &std::path::Path, path: &s
             let n = choices.len();
             let done = choices.iter().filter(|c| c.is_some()).count();
             ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("{done} of {n} conflict{} resolved", if n == 1 { "" } else { "s" })).small().color(theme::TEXT_DIM()));
-                if done < n && ui.small_button("Next unresolved ↓").clicked() {
+                ui.label(RichText::new(tfn!(n, "{done} of {n} conflict resolved", "{done} of {n} conflicts resolved", done = done)).small().color(theme::TEXT_DIM()));
+                if done < n && ui.small_button(tr("Next unresolved ↓")).clicked() {
                     *scroll_to = choices.iter().position(|c| c.is_none());
                 }
             });
@@ -403,14 +404,14 @@ fn file_view(ui: &mut Ui, c: &mut Conflicts, workdir: &std::path::Path, path: &s
         }
         Body::NoMarkers => {
             ui.add_space(10.0);
-            ui.label("This file has no conflict markers left (edited outside Margin?).");
+            ui.label(tr("This file has no conflict markers left (edited outside Margin?)."));
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                if ui.button(RichText::new("Mark resolved as it is").strong()).clicked() {
+                if ui.button(RichText::new(tr("Mark resolved as it is")).strong()).clicked() {
                     actions.push(git("Resolve", move |r| r.stage(&[&p]).map(|_| String::new())));
                     wait = true;
                 }
-                if kind == Kind::Both && ui.button("Start over").clicked() {
+                if kind == Kind::Both && ui.button(tr("Start over")).clicked() {
                     let p = path.to_string();
                     actions.push(git("Start over", move |r| r.conflict_restart(&p).map(|_| String::new())));
                     wait = true;
@@ -420,13 +421,13 @@ fn file_view(ui: &mut Ui, c: &mut Conflicts, workdir: &std::path::Path, path: &s
         Body::Binary | Body::OneSide(_) => {
             ui.add_space(10.0);
             let msg = match kind {
-                Kind::DeletedByUs if op == Some("rebase") => "The branch you're rebasing onto deleted this file; your commit changed it.".to_string(),
-                Kind::DeletedByUs => format!("The {} side deleted this file; the {} side changed it.", cur.to_lowercase(), inc.to_lowercase()),
-                Kind::DeletedByThem if op == Some("rebase") => "Your commit deleted this file; the branch you're rebasing onto changed it.".to_string(),
-                Kind::DeletedByThem => format!("The {} side deleted this file; the {} side changed it.", inc.to_lowercase(), cur.to_lowercase()),
-                Kind::BothDeleted => "Both sides deleted (or renamed) this file.".to_string(),
-                Kind::AddedByUs | Kind::AddedByThem => "Only one side has this file (it may have been renamed on the other).".to_string(),
-                Kind::Both => "A binary file both sides changed: keep one version.".to_string(),
+                Kind::DeletedByUs if op == Some("rebase") => tr("The branch you're rebasing onto deleted this file; your commit changed it.").to_string(),
+                Kind::DeletedByUs => tf!("The {deleted} side deleted this file; the {changed} side changed it.", deleted = crate::i18n::lower(cur), changed = crate::i18n::lower(inc)),
+                Kind::DeletedByThem if op == Some("rebase") => tr("Your commit deleted this file; the branch you're rebasing onto changed it.").to_string(),
+                Kind::DeletedByThem => tf!("The {deleted} side deleted this file; the {changed} side changed it.", deleted = crate::i18n::lower(inc), changed = crate::i18n::lower(cur)),
+                Kind::BothDeleted => tr("Both sides deleted (or renamed) this file.").to_string(),
+                Kind::AddedByUs | Kind::AddedByThem => tr("Only one side has this file (it may have been renamed on the other).").to_string(),
+                Kind::Both => tr("A binary file both sides changed: keep one version.").to_string(),
             };
             ui.label(msg);
             ui.add_space(6.0);
@@ -437,11 +438,11 @@ fn file_view(ui: &mut Ui, c: &mut Conflicts, workdir: &std::path::Path, path: &s
                 };
                 match kind {
                     Kind::Both => {
-                        if ui.button(format!("Use {} version", cur.to_lowercase())).clicked() {
+                        if ui.button(tf!("Use {side} version", side = crate::i18n::lower(cur))).clicked() {
                             actions.push(take(Side::Ours));
                             wait = true;
                         }
-                        if ui.button(format!("Use {} version", inc.to_lowercase())).clicked() {
+                        if ui.button(tf!("Use {side} version", side = crate::i18n::lower(inc))).clicked() {
                             actions.push(take(Side::Theirs));
                             wait = true;
                         }
@@ -452,13 +453,13 @@ fn file_view(ui: &mut Ui, c: &mut Conflicts, workdir: &std::path::Path, path: &s
                             Kind::DeletedByUs | Kind::AddedByThem => Side::Theirs,
                             _ => Side::Ours,
                         };
-                        if ui.button(RichText::new("Keep the file").strong()).on_hover_text("Keep the changed version").clicked() {
+                        if ui.button(RichText::new(tr("Keep the file")).strong()).on_hover_text(tr("Keep the changed version")).clicked() {
                             actions.push(take(keep));
                             wait = true;
                         }
                     }
                 }
-                if kind != Kind::Both && ui.button("Delete it").clicked() {
+                if kind != Kind::Both && ui.button(tr("Delete it")).clicked() {
                     let p = p.clone();
                     actions.push(git("Resolve", move |r| r.conflict_delete(&p).map(|_| String::new())));
                     wait = true;
@@ -470,7 +471,7 @@ fn file_view(ui: &mut Ui, c: &mut Conflicts, workdir: &std::path::Path, path: &s
                     _ => cur,
                 };
                 ui.add_space(10.0);
-                ui.label(RichText::new(format!("The file as it is ({} version)", whose.to_lowercase())).small().color(theme::TEXT_DIM()));
+                ui.label(RichText::new(tf!("The file as it is ({side} version)", side = crate::i18n::lower(whose))).small().color(theme::TEXT_DIM()));
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| code(ui, text, crate::syntax::for_path(path), Some(theme::BG_DARK()), false));
             }
         }
@@ -489,8 +490,8 @@ fn text_run(ui: &mut Ui, t: &str, lang: Option<&'static crate::syntax::Lang>, pi
     }
     code(ui, &lines[..KEEP].concat(), lang, None, true);
     let hidden = lines.len() - KEEP * 2;
-    let r = ui.add(egui::Button::new(RichText::new(format!("⋯ {hidden} unchanged lines")).small().color(theme::TEXT_DIM())).frame(false));
-    if r.on_hover_text("Show them").clicked() {
+    let r = ui.add(egui::Button::new(RichText::new(tf!("⋯ {hidden} unchanged lines", hidden = hidden)).small().color(theme::TEXT_DIM())).frame(false));
+    if r.on_hover_text(tr("Show them")).clicked() {
         expanded.push(pi);
     }
     code(ui, &lines[lines.len() - KEEP..].concat(), lang, None, true);
@@ -559,14 +560,14 @@ fn conflict_card(
             ui.set_width(ui.available_width());
             // header
             ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("Conflict {}", ci + 1)).strong());
+                ui.label(RichText::new(tf!("Conflict {n}", n = ci + 1)).strong());
                 if let Some(c) = choice.as_ref() {
                     let what = match c {
                         Choice::Ours => format!("kept {}", cur.to_lowercase()),
                         Choice::Theirs => format!("kept {}", inc.to_lowercase()),
-                        Choice::OursThenTheirs => format!("kept both, {} first", cur.to_lowercase()),
-                        Choice::TheirsThenOurs => format!("kept both, {} first", inc.to_lowercase()),
-                        Choice::Base => "kept the common ancestor".into(),
+                        Choice::OursThenTheirs => tf!("kept both, {side} first", side = crate::i18n::lower(cur)),
+                        Choice::TheirsThenOurs => tf!("kept both, {side} first", side = crate::i18n::lower(inc)),
+                        Choice::Base => tr("kept the common ancestor").into(),
                         Choice::Custom(_) => "edited".into(),
                     };
                     ui.label(RichText::new(format!("✓ {what}")).small().color(theme::ADDED()));
@@ -586,13 +587,13 @@ fn conflict_card(
                 }
                 let mut end = None;
                 ui.horizontal(|ui| {
-                    if ui.button(RichText::new("Done").strong()).clicked() {
+                    if ui.button(RichText::new(tr("Done")).strong()).clicked() {
                         let mut t = text.clone();
                         if !t.is_empty() && !t.ends_with('\n') {
                             t.push('\n');
                         }
                         end = Some(Some(t));
-                    } else if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    } else if ui.button(tr("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                         end = Some(None);
                     }
                 });
@@ -610,15 +611,15 @@ fn conflict_card(
                 // resolved: the result, and a way back
                 let text = h.resolve(&c);
                 if text.is_empty() {
-                    ui.weak("(nothing: both sides' lines are left out)");
+                    ui.weak(tr("(nothing: both sides' lines are left out)"));
                 } else {
                     code(ui, &text, lang, Some(theme::ADDED_BG()), false);
                 }
                 ui.horizontal(|ui| {
-                    if ui.small_button("Change").clicked() {
+                    if ui.small_button(tr("Change")).clicked() {
                         *choice = None;
                     }
-                    if ui.small_button("Edit…").clicked() {
+                    if ui.small_button(tr("Edit…")).clicked() {
                         *editing = Some((ci, text));
                     }
                 });
@@ -636,7 +637,7 @@ fn conflict_card(
                     }
                 });
                 if text.is_empty() {
-                    ui.weak("(nothing)");
+                    ui.weak(tr("(nothing)"));
                 } else {
                     code(ui, text, lang, Some(col.gamma_multiply(0.12)), false);
                 }
@@ -649,7 +650,7 @@ fn conflict_card(
                         col.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                             let (name, label, text, color, c) = if i == 0 { (cur, &h.ours_label, &h.ours, cur_col, Choice::Ours) } else { (inc, &h.theirs_label, &h.theirs, inc_col, Choice::Theirs) };
                             side(ui, name, label, text, color);
-                            if ui.button(format!("Use {}", name.to_lowercase())).clicked() {
+                            if ui.button(tf!("Use {side}", side = crate::i18n::lower(name))).clicked() {
                                 pick = Some(c);
                             }
                         });
@@ -657,12 +658,12 @@ fn conflict_card(
                 });
             } else {
                 side(ui, cur, &h.ours_label, &h.ours, cur_col);
-                if ui.button(format!("Use {}", cur.to_lowercase())).clicked() {
+                if ui.button(tf!("Use {side}", side = crate::i18n::lower(cur))).clicked() {
                     pick = Some(Choice::Ours);
                 }
                 ui.add_space(4.0);
                 side(ui, inc, &h.theirs_label, &h.theirs, inc_col);
-                if ui.button(format!("Use {}", inc.to_lowercase())).clicked() {
+                if ui.button(tf!("Use {side}", side = crate::i18n::lower(inc))).clicked() {
                     pick = Some(Choice::Theirs);
                 }
             }
@@ -670,29 +671,29 @@ fn conflict_card(
                 && show_base.contains(&ci)
             {
                 ui.add_space(4.0);
-                side(ui, "Common ancestor", &h.base_label, b, theme::TEXT_DIM());
+                side(ui, tr("Common ancestor"), &h.base_label, b, theme::TEXT_DIM());
             }
             ui.add_space(2.0);
             ui.horizontal_wrapped(|ui| {
-                if ui.button(format!("Both, {} first", cur.to_lowercase())).clicked() {
+                if ui.button(tf!("Both, {side} first", side = crate::i18n::lower(cur))).clicked() {
                     pick = Some(Choice::OursThenTheirs);
                 }
-                if ui.button(format!("Both, {} first", inc.to_lowercase())).clicked() {
+                if ui.button(tf!("Both, {side} first", side = crate::i18n::lower(inc))).clicked() {
                     pick = Some(Choice::TheirsThenOurs);
                 }
-                if ui.button("Edit…").on_hover_text("Write the result yourself (starts from both sides)").clicked() {
+                if ui.button(tr("Edit…")).on_hover_text(tr("Write the result yourself (starts from both sides)")).clicked() {
                     *editing = Some((ci, h.resolve(&Choice::OursThenTheirs)));
                 }
                 if let Some(b) = &h.base {
                     let showing = show_base.contains(&ci);
-                    if ui.selectable_label(showing, "Common ancestor").on_hover_text("What this part was before either side changed it").clicked() {
+                    if ui.selectable_label(showing, tr("Common ancestor")).on_hover_text(tr("What this part was before either side changed it")).clicked() {
                         if showing {
                             show_base.retain(|x| *x != ci);
                         } else {
                             show_base.push(ci);
                         }
                     }
-                    if showing && ui.button("Use ancestor").clicked() {
+                    if showing && ui.button(tr("Use ancestor")).clicked() {
                         pick = Some(Choice::Base);
                     }
                     let _ = b;

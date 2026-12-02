@@ -4,6 +4,7 @@
 //! "+" opens another directory: a folder picker, or one of the recent ones.
 //! (Worktrees are listed in the sidebar, next to branches.)
 
+use crate::i18n::tr;
 use crate::app::Action;
 use crate::theme;
 use eframe::egui::{self, Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
@@ -87,7 +88,7 @@ pub fn show(ui: &mut Ui, tabs: &[(PathBuf, String, bool)], recent: &[String], ov
                 ui.painter().circle_filled(all.right_top() + vec2(-6.0, 7.0), 2.5, theme::ERROR());
             }
             let key = if cfg!(target_os = "macos") { "⌘0" } else { "Ctrl+0" };
-            if r.on_hover_text(format!("All repositories ({key}): branch, changes, pull request and CI of every open tab")).clicked() {
+            if r.on_hover_text(tf!("All repositories ({key}): branch, changes, pull request and CI of every open tab", key = key)).clicked() {
                 actions.push(Action::ToggleOverview);
             }
             let left0 = full.left() + 6.0 + ALL_W;
@@ -149,7 +150,7 @@ pub fn show(ui: &mut Ui, tabs: &[(PathBuf, String, bool)], recent: &[String], ov
                     actions.push(Action::SwitchTab(i));
                 }
                 let key = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" };
-                let nth = if i < 8 { format!("\n{key}{} to switch here · drag to reorder", i + 1) } else { "\ndrag to reorder".into() };
+                let nth = if i < 8 { tf!("\n{key}{n} to switch here · drag to reorder", key = key, n = i + 1) } else { tr("\ndrag to reorder").into() };
                 if dragging.is_none() {
                     resp.on_hover_text(format!("{}{nth}", crate::app::tilde(path)));
                 }
@@ -181,7 +182,7 @@ pub fn show(ui: &mut Ui, tabs: &[(PathBuf, String, bool)], recent: &[String], ov
                 let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&r));
                 ui.painter().rect_filled(more, 4.0, if r.hovered() || open { theme::HOVER() } else { theme::BG_DARK() });
                 ui.painter().text(more.center(), Align2::CENTER_CENTER, format!("⋯ +{}", hidden.len()), font.clone(), theme::TEXT_DIM());
-                let r = if open { r } else { r.on_hover_text("More open tabs") };
+                let r = if open { r } else { r.on_hover_text(tr("More open tabs")) };
                 egui::Popup::menu(&r).show(|ui| {
                     ui.set_min_width(200.0);
                     for &i in &hidden {
@@ -201,17 +202,17 @@ pub fn show(ui: &mut Ui, tabs: &[(PathBuf, String, bool)], recent: &[String], ov
                 ui.painter().rect_filled(plus, 4.0, theme::HOVER());
             }
             ui.painter().text(plus.center(), Align2::CENTER_CENTER, "+", egui::FontId::proportional(17.0), theme::TEXT_DIM());
-            let r = if open { r } else { r.on_hover_text("Open a directory") };
+            let r = if open { r } else { r.on_hover_text(tr("Open a directory")) };
             egui::Popup::menu(&r).show(|ui| {
                 ui.set_min_width(240.0);
-                if ui.button("Open folder…").clicked() {
+                if ui.button(tr("Open folder…")).clicked() {
                     actions.push(Action::OpenFolderDialog);
                     ui.close();
                 }
                 ui.separator();
-                ui.label(egui::RichText::new("RECENT").small().strong().color(theme::TEXT_DIM()));
+                ui.label(egui::RichText::new(tr("RECENT")).small().strong().color(theme::TEXT_DIM()));
                 if recent.is_empty() {
-                    ui.weak("No recent directories");
+                    ui.weak(tr("No recent directories"));
                 }
                 for p in recent {
                     let name = std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.clone());

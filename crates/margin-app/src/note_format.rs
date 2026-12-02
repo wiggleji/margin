@@ -21,14 +21,14 @@ impl Fmt {
     pub fn label(self) -> (&'static str, &'static str) {
         let mac = cfg!(target_os = "macos");
         match self {
-            Fmt::Heading => ("H", "Heading"),
-            Fmt::Bold => ("B", if mac { "Bold (⌘B)" } else { "Bold (Ctrl+B)" }),
-            Fmt::Italic => ("I", if mac { "Italic (⌘I)" } else { "Italic (Ctrl+I)" }),
-            Fmt::Code => ("<>", "Code"),
-            Fmt::Link => ("Link", if mac { "Link (⌘K)" } else { "Link (Ctrl+K)" }),
-            Fmt::Bullet => ("•", "Bulleted list"),
-            Fmt::Task => ("☐", "Checklist item"),
-            Fmt::Quote => ("❝", "Quote"),
+            Fmt::Heading => ("H", crate::i18n::tr("Heading")),
+            Fmt::Bold => ("B", if mac { crate::i18n::tr("Bold (⌘B)") } else { crate::i18n::tr("Bold (Ctrl+B)") }),
+            Fmt::Italic => ("I", if mac { crate::i18n::tr("Italic (⌘I)") } else { crate::i18n::tr("Italic (Ctrl+I)") }),
+            Fmt::Code => ("<>", crate::i18n::tr("Code")),
+            Fmt::Link => ("Link", if mac { crate::i18n::tr("Link (⌘K)") } else { crate::i18n::tr("Link (Ctrl+K)") }),
+            Fmt::Bullet => ("•", crate::i18n::tr("Bulleted list")),
+            Fmt::Task => ("☐", crate::i18n::tr("Checklist item")),
+            Fmt::Quote => ("❝", crate::i18n::tr("Quote")),
         }
     }
 }

@@ -79,6 +79,7 @@ impl MenuBar {
 #[cfg(target_os = "macos")]
 mod mac {
     use super::Cmd;
+    use crate::i18n::tr;
     use eframe::egui;
     use muda::{AboutMetadata, CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu, accelerator::Accelerator};
     use std::collections::HashMap;
@@ -146,121 +147,121 @@ mod mac {
                 "Margin",
                 true,
                 &[
-                    &PredefinedMenuItem::about(Some("About Margin"), Some(about)),
-                    &b.item("Check for Updates…", None, Cmd::CheckUpdates),
+                    &PredefinedMenuItem::about(Some(tr("About Margin")), Some(about)),
+                    &b.item(tr("Check for Updates…"), None, Cmd::CheckUpdates),
                     &sep(),
-                    &b.item("Settings…", Some("cmd+Comma"), Cmd::Settings),
-                    &b.item("Install 'margin' Command…", None, Cmd::InstallCli),
+                    &b.item(tr("Settings…"), Some("cmd+Comma"), Cmd::Settings),
+                    &b.item(tr("Install 'margin' Command…"), None, Cmd::InstallCli),
                     &sep(),
                     &PredefinedMenuItem::services(None),
                     &sep(),
-                    &PredefinedMenuItem::hide(Some("Hide Margin")),
+                    &PredefinedMenuItem::hide(Some(tr("Hide Margin"))),
                     &PredefinedMenuItem::hide_others(None),
                     &PredefinedMenuItem::show_all(None),
                     &sep(),
-                    &PredefinedMenuItem::quit(Some("Quit Margin")),
+                    &PredefinedMenuItem::quit(Some(tr("Quit Margin"))),
                 ],
             )
             .expect("app menu");
 
             // --- File
-            let recent = Submenu::new("Open Recent", true);
+            let recent = Submenu::new(tr("Open Recent"), true);
             let file = Submenu::with_items(
-                "File",
+                tr("File"),
                 true,
                 &[
-                    &b.item("Open Folder…", Some("cmd+KeyO"), Cmd::OpenFolder),
+                    &b.item(tr("Open Folder…"), Some("cmd+KeyO"), Cmd::OpenFolder),
                     &recent,
                     &sep(),
-                    &b.repo("Save Note", Some("cmd+KeyS"), Cmd::SaveNote),
+                    &b.repo(tr("Save Note"), Some("cmd+KeyS"), Cmd::SaveNote),
                     &sep(),
-                    &b.repo("Reveal in Finder", None, Cmd::Reveal),
-                    &b.repo("Open in Terminal", None, Cmd::Terminal),
+                    &b.repo(tr("Reveal in Finder"), None, Cmd::Reveal),
+                    &b.repo(tr("Open in Terminal"), None, Cmd::Terminal),
                     &sep(),
-                    &b.repo("Close Tab", Some("cmd+KeyW"), Cmd::CloseTab),
+                    &b.repo(tr("Close Tab"), Some("cmd+KeyW"), Cmd::CloseTab),
                 ],
             )
             .expect("file menu");
 
             // --- Edit
             let edit = Submenu::with_items(
-                "Edit",
+                tr("Edit"),
                 true,
                 &[
-                    &b.item("Undo", Some("cmd+KeyZ"), Cmd::Undo),
-                    &b.item("Redo", Some("shift+cmd+KeyZ"), Cmd::Redo),
+                    &b.item(tr("Undo"), Some("cmd+KeyZ"), Cmd::Undo),
+                    &b.item(tr("Redo"), Some("shift+cmd+KeyZ"), Cmd::Redo),
                     &sep(),
-                    &b.item("Cut", Some("cmd+KeyX"), Cmd::Cut),
-                    &b.item("Copy", Some("cmd+KeyC"), Cmd::Copy),
-                    &b.item("Paste", Some("cmd+KeyV"), Cmd::Paste),
-                    &b.item("Select All", Some("cmd+KeyA"), Cmd::SelectAll),
+                    &b.item(tr("Cut"), Some("cmd+KeyX"), Cmd::Cut),
+                    &b.item(tr("Copy"), Some("cmd+KeyC"), Cmd::Copy),
+                    &b.item(tr("Paste"), Some("cmd+KeyV"), Cmd::Paste),
+                    &b.item(tr("Select All"), Some("cmd+KeyA"), Cmd::SelectAll),
                     &sep(),
-                    &b.repo("Find Commits…", Some("cmd+KeyF"), Cmd::FindCommits),
+                    &b.repo(tr("Find Commits…"), Some("cmd+KeyF"), Cmd::FindCommits),
                 ],
             )
             .expect("edit menu");
 
             // --- Repository
             let repository = Submenu::with_items(
-                "Repository",
+                tr("Repository"),
                 true,
                 &[
-                    &b.repo("Fetch", None, Cmd::Fetch),
-                    &b.repo("Pull", None, Cmd::Pull),
-                    &b.repo("Push", None, Cmd::Push),
+                    &b.repo(tr("Fetch"), None, Cmd::Fetch),
+                    &b.repo(tr("Pull"), None, Cmd::Pull),
+                    &b.repo(tr("Push"), None, Cmd::Push),
                     &sep(),
-                    &b.repo("Commit…", None, Cmd::Commit),
-                    &b.repo("Stash Changes", None, Cmd::Stash),
+                    &b.repo(tr("Commit…"), None, Cmd::Commit),
+                    &b.repo(tr("Stash Changes"), None, Cmd::Stash),
                     &sep(),
-                    &b.repo("New Branch…", Some("shift+cmd+KeyN"), Cmd::NewBranch),
-                    &b.repo("Checkout Branch…", None, Cmd::Palette("Branch/Checkout branch…")),
-                    &b.repo("Merge Branch…", None, Cmd::Palette("Branch/Merge branch into current…")),
-                    &b.repo("Rebase onto…", None, Cmd::Palette("Branch/Rebase current branch onto…")),
-                    &b.repo("Create Tag…", None, Cmd::Palette("Tag/Create tag…")),
+                    &b.repo(tr("New Branch…"), Some("shift+cmd+KeyN"), Cmd::NewBranch),
+                    &b.repo(tr("Checkout Branch…"), None, Cmd::Palette("Branch/Checkout branch…")),
+                    &b.repo(tr("Merge Branch…"), None, Cmd::Palette("Branch/Merge branch into current…")),
+                    &b.repo(tr("Rebase onto…"), None, Cmd::Palette("Branch/Rebase current branch onto…")),
+                    &b.repo(tr("Create Tag…"), None, Cmd::Palette("Tag/Create tag…")),
                     &sep(),
-                    &b.repo("Add Worktree…", None, Cmd::Palette("Worktree/Add worktree for branch…")),
-                    &b.repo("Git Flow…", None, Cmd::Palette("git flow")),
+                    &b.repo(tr("Add Worktree…"), None, Cmd::Palette("Worktree/Add worktree for branch…")),
+                    &b.repo(tr("Git Flow…"), None, Cmd::Palette("git flow")),
                     &sep(),
-                    &b.repo("Insights", None, Cmd::Palette("Repository/Insights")),
-                    &b.repo("File History…", None, Cmd::Palette("Repository/File history…")),
-                    &b.repo("Blame File…", None, Cmd::Palette("Repository/Blame file…")),
+                    &b.repo(tr("Insights"), None, Cmd::Palette("Repository/Insights")),
+                    &b.repo(tr("File History…"), None, Cmd::Palette("Repository/File history…")),
+                    &b.repo(tr("Blame File…"), None, Cmd::Palette("Repository/Blame file…")),
                     &sep(),
-                    &b.repo("Refresh", Some("cmd+KeyR"), Cmd::Refresh),
+                    &b.repo(tr("Refresh"), Some("cmd+KeyR"), Cmd::Refresh),
                 ],
             )
             .expect("repository menu");
 
             // --- Navigate
             let navigate = Submenu::with_items(
-                "Navigate",
+                tr("Navigate"),
                 true,
                 &[
-                    &b.item("Command Palette…", Some("cmd+KeyP"), Cmd::CommandPalette),
+                    &b.item(tr("Command Palette…"), Some("cmd+KeyP"), Cmd::CommandPalette),
                     &sep(),
-                    &b.repo("Back", Some("cmd+BracketLeft"), Cmd::Back),
-                    &b.repo("Forward", Some("cmd+BracketRight"), Cmd::Forward),
+                    &b.repo(tr("Back"), Some("cmd+BracketLeft"), Cmd::Back),
+                    &b.repo(tr("Forward"), Some("cmd+BracketRight"), Cmd::Forward),
                     &sep(),
-                    &b.repo("Working Directory", None, Cmd::WorkingDirectory),
-                    &b.repo("Go to Branch…", None, Cmd::Palette("Go to/Go to branch…")),
-                    &b.repo("Go to Tag…", None, Cmd::Palette("Go to/Go to tag…")),
-                    &b.repo("Go to Commit…", None, Cmd::Palette("Go to/Go to commit…")),
+                    &b.repo(tr("Working Directory"), None, Cmd::WorkingDirectory),
+                    &b.repo(tr("Go to Branch…"), None, Cmd::Palette("Go to/Go to branch…")),
+                    &b.repo(tr("Go to Tag…"), None, Cmd::Palette("Go to/Go to tag…")),
+                    &b.repo(tr("Go to Commit…"), None, Cmd::Palette("Go to/Go to commit…")),
                 ],
             )
             .expect("navigate menu");
 
             // --- View: panels and sidebar sections (check marks follow the app)
-            let sections = Submenu::new("Sidebar Sections", true);
+            let sections = Submenu::new(tr("Sidebar Sections"), true);
             for (id, label) in crate::view::SECTIONS {
                 let view: &'static str = Box::leak(crate::view::section_id(id).into_boxed_str());
                 let _ = sections.append(&b.check(label, None, view, Cmd::ToggleView(view)));
             }
             // (checked while open: the same ⌘0 goes back to the tab)
-            let overview = b.check("All Repositories", Some("cmd+Digit0"), "overview", Cmd::Overview);
-            let mut view_items: Vec<CheckMenuItem> = vec![b.check("Focus on Diff", Some("shift+cmd+Enter"), "focus", Cmd::FocusDiff)];
+            let overview = b.check(tr("All Repositories"), Some("cmd+Digit0"), "overview", Cmd::Overview);
+            let mut view_items: Vec<CheckMenuItem> = vec![b.check(tr("Focus on Diff"), Some("shift+cmd+Enter"), "focus", Cmd::FocusDiff)];
             for p in &crate::view::PANES {
                 view_items.push(b.check(p.label, Some(&format!("alt+cmd+Digit{}", p.digit)), p.id, Cmd::ToggleView(p.id)));
             }
-            let view = Submenu::new("View", true);
+            let view = Submenu::new(tr("View"), true);
             let _ = view.append(&overview);
             let _ = view.append(&view_items[0]);
             let _ = view.append(&sep());
@@ -272,15 +273,15 @@ mod mac {
 
             // --- Window
             let window = Submenu::with_items(
-                "Window",
+                tr("Window"),
                 true,
                 &[
                     &PredefinedMenuItem::minimize(None),
-                    &PredefinedMenuItem::maximize(Some("Zoom")),
+                    &PredefinedMenuItem::maximize(Some(tr("Zoom"))),
                     &PredefinedMenuItem::fullscreen(None),
                     &sep(),
-                    &b.item("Show Next Tab", Some("ctrl+Tab"), Cmd::NextTab),
-                    &b.item("Show Previous Tab", Some("ctrl+shift+Tab"), Cmd::PrevTab),
+                    &b.item(tr("Show Next Tab"), Some("ctrl+Tab"), Cmd::NextTab),
+                    &b.item(tr("Show Previous Tab"), Some("ctrl+shift+Tab"), Cmd::PrevTab),
                     &sep(),
                     &PredefinedMenuItem::bring_all_to_front(None),
                 ],
@@ -289,9 +290,9 @@ mod mac {
 
             // --- Help
             let help = Submenu::with_items(
-                "Help",
+                tr("Help"),
                 true,
-                &[&b.item("Margin Help", None, Cmd::Help), &b.item("Report an Issue…", None, Cmd::ReportIssue)],
+                &[&b.item(tr("Margin Help"), None, Cmd::Help), &b.item(tr("Report an Issue…"), None, Cmd::ReportIssue)],
             )
             .expect("help menu");
 

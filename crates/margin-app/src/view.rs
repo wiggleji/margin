@@ -2,6 +2,7 @@
 //! shown or hidden from the View menu (macOS menu bar; the toolbar's View
 //! button elsewhere), ⌘P, or ⌘⌥1…4. Remembered in state.json.
 
+use crate::i18n::tr;
 use margin_core::config::State;
 
 /// A main panel: id, menu label, and its ⌘⌥ digit.
@@ -29,6 +30,14 @@ pub const SECTIONS: [(&str, &str); 7] = [
     ("stashes", "Stashes"),
     ("mytasks", "My tasks"),
 ];
+
+/// The labels above, shown with `tr_dyn`, spelled out for the translation test.
+#[cfg(test)]
+#[allow(dead_code)]
+fn label_texts() -> Vec<String> {
+    use crate::i18n::tr_dyn;
+    vec![tr_dyn("Sidebar"), tr_dyn("History"), tr_dyn("Details and diff"), tr_dyn("Notes"), tr_dyn("Branches"), tr_dyn("Pull requests"), tr_dyn("Worktrees"), tr_dyn("Remotes"), tr_dyn("Tags"), tr_dyn("Stashes"), tr_dyn("My tasks")]
+}
 
 pub fn section_id(section: &str) -> String {
     format!("section:{section}")
@@ -65,23 +74,23 @@ pub fn shortcut(digit: u8) -> String {
 pub fn menu(ui: &mut eframe::egui::Ui, state: &State, focus: bool, actions: &mut Vec<crate::app::Action>) {
     let mut f = focus;
     let key = if cfg!(target_os = "macos") { "⇧⌘↩" } else { "Ctrl+Shift+Enter" };
-    if ui.checkbox(&mut f, "Focus on diff").on_hover_text(format!("The diff takes the whole window ({key})")).clicked() {
+    if ui.checkbox(&mut f, tr("Focus on diff")).on_hover_text(tf!("The diff takes the whole window ({key})", key = key)).clicked() {
         actions.push(crate::app::Action::ToggleFocusDiff);
     }
     ui.separator();
     for p in &PANES {
         let mut on = shown(state, p.id);
         // (hidden panels stay hidden in focus mode; the boxes still say what returns)
-        if ui.add(eframe::egui::Checkbox::new(&mut on, p.label)).on_hover_text(shortcut(p.digit)).clicked() {
+        if ui.add(eframe::egui::Checkbox::new(&mut on, crate::i18n::tr_dyn(p.label))).on_hover_text(shortcut(p.digit)).clicked() {
             actions.push(crate::app::Action::ToggleView(p.id.to_string()));
         }
     }
     ui.separator();
-    ui.weak("Sidebar sections");
+    ui.weak(tr("Sidebar sections"));
     for (s, label) in SECTIONS {
         let id = section_id(s);
         let mut on = shown(state, &id);
-        if ui.checkbox(&mut on, label).clicked() {
+        if ui.checkbox(&mut on, crate::i18n::tr_dyn(label)).clicked() {
             actions.push(crate::app::Action::ToggleView(id));
         }
     }

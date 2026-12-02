@@ -38,6 +38,8 @@ Most features come as a pair: the logic in a `margin-core` module (testable with
 
 **Background work.** Anything slow (git, HTTP) runs on a short-lived thread via `Jobs::spawn` (`jobs.rs`) and comes back as a `Msg` over a channel; the next frame's `poll()` hands it to `on_msg()`. Git operations go through `op()`, which runs one at a time (the "Busy" state) and refreshes afterwards. A refresh loads status, refs and the log in parallel into one `Snapshot`. Results carry the repository path, and many carry a generation counter, so an answer for a tab or commit you've moved away from is dropped.
 
+**Languages.** `i18n.rs`: the English text is the key (`tr`, `tf!` with named values, `tfn!` for counts). Catalogs are JSON files in `crates/margin-app/locales/`, built into the binary and loaded once per language; a missing text falls back to English. Texts that also act as keys (operation labels, palette command titles, View items) stay English inside and are shown with `tr_dyn`. A test scans the sources for every translated text and checks each catalog has it, has nothing stale, and keeps its placeholders.
+
 **State.** `MarginApp` holds the app-wide state; each open repository tab is a `RepoView` (its `Snapshot`, selection, diffs, notes editor, and whichever mode is open: review, conflicts, rebase plan, insights, file view). Preferences and layout are saved as JSON in the config folder (`config.json`, `settings.json`, `state.json`). `state.json` also keeps the window's size, place and maximized state (read in `main.rs` before the window opens) and the panel sizes the user dragged (`widgets::panel_size` / `remember_panel`, keyed by panel), so a restart or an update brings the layout back.
 
 ## Key decisions
