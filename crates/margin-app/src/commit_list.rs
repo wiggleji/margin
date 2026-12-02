@@ -1,5 +1,6 @@
 //! Commit list with graph lanes (virtualised; painter-drawn for speed).
 
+use crate::i18n::tr;
 use crate::app::{Action, RepoView, Sel};
 use crate::icons::{self, Icon};
 use crate::theme;
@@ -24,23 +25,23 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<Action>) {
         let f = &rv.graph_filter;
         let (shown, total) = f.counts(&snap.refs);
         let line = match &f.only {
-            Some(b) => Some((format!("Showing only {b}"), "Show major branches", HistoryFilter::reset(false, f.hide_tags))),
+            Some(b) => Some((tf!("Showing only {b}", b = b), tr("Show major branches"), HistoryFilter::reset(false, f.hide_tags))),
             None if shown < total => Some((
-                format!("{shown} of {total} branches shown"),
-                "Show all",
+                tf!("{shown} of {total} branches shown", shown = shown, total = total),
+                tr("Show all"),
                 HistoryFilter::reset(true, f.hide_tags),
             )),
             None if f.show_all || !f.branches.is_empty() || !f.remotes.is_empty() => {
-                Some(("All branches shown".to_string(), "Major branches only", HistoryFilter::reset(false, f.hide_tags)))
+                Some((tr("All branches shown").to_string(), tr("Major branches only"), HistoryFilter::reset(false, f.hide_tags)))
             }
             // (always a line here, so the list never jumps when it would come or go)
-            None => Some((format!("All {total} branches shown"), "", HistoryFilter::reset(false, f.hide_tags))),
+            None => Some((tf!("All {total} branches shown", total = total), "", HistoryFilter::reset(false, f.hide_tags))),
         };
         if let Some((text, button, to)) = line {
             // (wraps in a narrow column so the button stays reachable)
             ui.horizontal_wrapped(|ui| {
                 ui.label(egui::RichText::new(text).small().color(theme::TEXT_DIM()))
-                    .on_hover_text("Use the eye next to each branch in the sidebar to show or hide it.");
+                    .on_hover_text(tr("Use the eye next to each branch in the sidebar to show or hide it."));
                 if !button.is_empty() && ui.small_button(button).clicked() {
                     actions.push(Action::SetGraphFilter(to));
                 }
@@ -88,9 +89,9 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<Action>) {
         ui.horizontal(|ui| {
             if code_wait {
                 ui.add(egui::Spinner::new().size(11.0));
-                ui.label(egui::RichText::new("Searching code changes…").small().color(theme::TEXT_DIM()));
+                ui.label(egui::RichText::new(tr("Searching code changes…")).small().color(theme::TEXT_DIM()));
             } else if let Some(e) = &code_err {
-                ui.label(egui::RichText::new(format!("Code search failed: {e}")).small().color(theme::ERROR()));
+                ui.label(egui::RichText::new(tf!("Code search failed: {e}", e = e)).small().color(theme::ERROR()));
             } else {
                 // matches older than the loaded history aren't in the list yet
                 let loaded: std::collections::HashSet<&str> = snap.commits.iter().map(|c| c.id.as_str()).collect();
@@ -98,9 +99,9 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<Action>) {
                 let older = sets.first().map_or(0, |first| first.iter().filter(|id| !loaded.contains(id.as_str()) && sets.iter().all(|s| s.contains(*id))).count());
                 if older > 0 {
                     let more = snap.commits.len() >= snap.limit;
-                    let why = if more { "older than the loaded history, or on hidden branches" } else { "on hidden branches" };
-                    ui.label(egui::RichText::new(format!("{older} more commit{} changing it, not shown ({why})", if older == 1 { "" } else { "s" })).small().color(theme::TEXT_DIM()));
-                    if more && ui.small_button("Load more").clicked() {
+                    let why = if more { tr("older than the loaded history, or on hidden branches") } else { tr("on hidden branches") };
+                    ui.label(egui::RichText::new(tfn!(older, "{n} more commit changing it, not shown ({why})", "{n} more commits changing it, not shown ({why})", why = why)).small().color(theme::TEXT_DIM()));
+                    if more && ui.small_button(tr("Load more")).clicked() {
                         actions.push(Action::LoadMore);
                     }
                 }
@@ -221,9 +222,9 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<Action>) {
                 let st = &snap.status;
                 let staged = st.files.iter().filter(|f| f.is_staged()).count();
                 let unstaged = st.files.iter().filter(|f| f.is_unstaged()).count();
-                let detail = if st.files.is_empty() { "clean".to_string() } else { format!("{unstaged} unstaged, {staged} staged") };
+                let detail = if st.files.is_empty() { "clean".to_string() } else { tf!("{unstaged} unstaged, {staged} staged", unstaged = unstaged, staged = staged) };
                 p.circle_stroke(pos2(rect.left() + 10.0, rect.center().y), 4.0, Stroke::new(1.5, theme::TEXT_DIM()));
-                p.text(pos2(rect.left() + 24.0, rect.top() + line1), Align2::LEFT_CENTER, "Working directory", font.clone(), theme::TEXT());
+                p.text(pos2(rect.left() + 24.0, rect.top() + line1), Align2::LEFT_CENTER, tr("Working directory"), font.clone(), theme::TEXT());
                 p.text(pos2(rect.left() + 24.0, rect.bottom() - line2), Align2::LEFT_CENTER, detail, small.clone(), theme::TEXT_DIM());
                 if resp.clicked() {
                     actions.push(Action::Select(Sel::Working));
@@ -232,7 +233,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<Action>) {
             }
             if row == 1 + n_commits {
                 // Reaching the end loads the next page by itself (once per load).
-                p.text(rect.center(), Align2::CENTER_CENTER, if rv.loading { "Loading more commits…" } else { "Load more commits…" }, font.clone(), theme::TEXT_DIM());
+                p.text(rect.center(), Align2::CENTER_CENTER, if rv.loading { tr("Loading more commits…") } else { tr("Load more commits…") }, font.clone(), theme::TEXT_DIM());
                 // (refresh sets `loading` right away, so this asks once)
                 if !rv.loading {
                     actions.push(Action::LoadMore);
@@ -304,7 +305,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<Action>) {
             }
             let hidden = refs.len() - shown.len();
             if hidden > 0 || refs.len() < c.refs.len() {
-                hover_extra += &format!("\n\nRefs: {}", c.refs.iter().map(|r| ref_chip(r, &remotes).0).collect::<Vec<_>>().join(", "));
+                hover_extra += &tf!("\n\nRefs: {refs}", refs = c.refs.iter().map(|r| ref_chip(r, &remotes).0).collect::<Vec<_>>().join(", "));
             }
             let more = (hidden > 0 && text_w >= 60.0).then(|| p.layout_no_wrap(format!("+{hidden}"), small.clone(), theme::TEXT_DIM()));
             let total = used + more.as_ref().map_or(0.0, |g| g.size().x + 4.0);
@@ -347,7 +348,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<Action>) {
             // `row_tasks`); "+N" when this commit starts more than one.
             let row_tasks = if visible.is_some() { &rv.filtered_tasks } else { &rv.row_tasks };
             if let Some(keys) = row_tasks.get(&c.id) {
-                hover_extra += &format!("\n\nTasks: {}", keys.join(", "));
+                hover_extra += &tf!("\n\nTasks: {keys}", keys = keys.join(", "));
                 let plus = (keys.len() > 1).then(|| p.layout_no_wrap(format!("+{}", keys.len() - 1), small.clone(), theme::TEXT_DIM()));
                 let need = chip_width(&p, &keys[0], None, false, &small, isz) + plus.as_ref().map_or(0.0, |g| g.size().x + 4.0) + 4.0;
                 if text_w >= 180.0 && rx - need - left >= AUTHOR_MIN {
@@ -382,7 +383,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<Action>) {
                 icons::paint(&lp, Icon::Note, Rect::from_center_size(pos2(lx + isz / 2.0, y2), vec2(isz, isz)), theme::ACCENT());
                 lx += isz + 6.0;
                 if let Some(t) = rv.note_title(&NoteTarget::Commit(c.id.clone())) {
-                    hover_extra += &format!("\n\nCommit note: {t}");
+                    hover_extra += &tf!("\n\nCommit note: {t}", t = t);
                 }
             }
             // Branch notes ride on the branch's tip (they follow rebase/amend).
@@ -400,7 +401,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<Action>) {
                     icons::paint(&lp, Icon::Note, Rect::from_center_size(pos2(chip.left() + 3.0 + isz / 2.0, chip.center().y), vec2(isz, isz)), theme::ACCENT());
                     lp.galley(chip.min + vec2(isz + 6.0, 1.0), g, theme::ACCENT());
                     lx = chip.right() + 4.0;
-                    hover_extra += &format!("\n\nBranch note ({label}): {title}");
+                    hover_extra += &tf!("\n\nBranch note ({label}): {title}", label = label, title = title);
                 }
             }
 
@@ -555,10 +556,10 @@ fn ref_chip(r: &str, remotes: &std::collections::HashSet<&str>) -> (String, Colo
 pub fn rel_time(now: i64, t: i64) -> String {
     let d = now - t;
     match d {
-        _ if d < 60 => "just now".into(),
-        _ if d < 3600 => format!("{}m ago", d / 60),
-        _ if d < 86_400 => format!("{}h ago", d / 3600),
-        _ if d < 7 * 86_400 => format!("{}d ago", d / 86_400),
+        _ if d < 60 => tr("just now").into(),
+        _ if d < 3600 => tf!("{n}m ago", n = d / 60),
+        _ if d < 86_400 => tf!("{n}h ago", n = d / 3600),
+        _ if d < 7 * 86_400 => tf!("{n}d ago", n = d / 86_400),
         _ => margin_core::format_local(t)[..10].to_string(),
     }
 }
@@ -572,36 +573,36 @@ fn commit_menu(ui: &mut Ui, c: &Commit, staged: bool, actions: &mut Vec<Action>)
             ui.close();
         }
     };
-    item(ui, "Copy SHA", Action::Copy(id.clone()));
-    item(ui, "Add / edit note", Action::Select(Sel::Commit(id.clone())));
+    item(ui, tr("Copy SHA"), Action::Copy(id.clone()));
+    item(ui, tr("Add / edit note"), Action::Select(Sel::Commit(id.clone())));
     ui.separator();
-    item(ui, "New branch here…", Action::NewBranchDialog { start: Some(id.clone()), name: String::new() });
+    item(ui, tr("New branch here…"), Action::NewBranchDialog { start: Some(id.clone()), name: String::new() });
     item(
         ui,
-        "Checkout (detached)",
-        Action::Confirm { msg: format!("Check out {short} in detached HEAD state?"), action: Box::new(Action::CheckoutDetached(id.clone())) },
+        tr("Checkout (detached)"),
+        Action::Confirm { msg: tf!("Check out {short} in detached HEAD state?", short = short), action: Box::new(Action::CheckoutDetached(id.clone())) },
     );
-    item(ui, "Cherry-pick", Action::Confirm { msg: format!("Cherry-pick {short} onto the current branch?"), action: Box::new(Action::CherryPick(id.clone())) });
-    item(ui, "Revert", Action::Confirm { msg: format!("Create a commit reverting {short}?"), action: Box::new(Action::Revert(id.clone())) });
+    item(ui, tr("Cherry-pick"), Action::Confirm { msg: tf!("Cherry-pick {short} onto the current branch?", short = short), action: Box::new(Action::CherryPick(id.clone())) });
+    item(ui, tr("Revert"), Action::Confirm { msg: tf!("Create a commit reverting {short}?", short = short), action: Box::new(Action::Revert(id.clone())) });
     // fold the staged changes into this commit (the branch is replayed after it)
     if staged && c.parents.len() <= 1 {
         let short = c.short_id().to_string();
-        if ui.button("Fix up with the staged changes").on_hover_text("Fold the staged changes into this commit; it keeps its message and the commits after it are replayed").clicked() {
-            actions.push(Action::Confirm { msg: format!("Fold the staged changes into {short} “{}”? The commits after it are rewritten (if it's pushed, you'll need to force-push).", c.subject), action: Box::new(Action::Fixup(c.id.clone())) });
+        if ui.button(tr("Fix up with the staged changes")).on_hover_text(tr("Fold the staged changes into this commit; it keeps its message and the commits after it are replayed")).clicked() {
+            actions.push(Action::Confirm { msg: tf!("Fold the staged changes into {short} “{subject}”? The commits after it are rewritten (if it's pushed, you'll need to force-push).", short = short, subject = c.subject), action: Box::new(Action::Fixup(c.id.clone())) });
             ui.close();
         }
     }
     if let Some(parent) = c.parents.first() {
-        if ui.button("Interactive rebase from here…").on_hover_text("Reorder, reword, squash or drop this commit and the ones after it on the current branch").clicked() {
+        if ui.button(tr("Interactive rebase from here…")).on_hover_text(tr("Reorder, reword, squash or drop this commit and the ones after it on the current branch")).clicked() {
             actions.push(Action::OpenRebase(Some(parent.clone())));
             ui.close();
         }
     }
-    ui.menu_button("Reset current branch to here", |ui| {
-        for (label, mode) in [("Soft (keep index)", ResetMode::Soft), ("Mixed (keep worktree)", ResetMode::Mixed), ("Hard (discard all)", ResetMode::Hard)] {
+    ui.menu_button(tr("Reset current branch to here"), |ui| {
+        for (label, mode) in [(tr("Soft (keep index)"), ResetMode::Soft), (tr("Mixed (keep worktree)"), ResetMode::Mixed), (tr("Hard (discard all)"), ResetMode::Hard)] {
             if ui.button(label).clicked() {
                 actions.push(Action::Confirm {
-                    msg: format!("{label}: reset current branch to {short}?"),
+                    msg: tf!("{label}: reset current branch to {short}?", label = label, short = short),
                     action: Box::new(Action::Reset(id.clone(), mode)),
                 });
                 ui.close();

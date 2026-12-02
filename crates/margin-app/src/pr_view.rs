@@ -1,6 +1,7 @@
 //! GitHub PR card for a branch: merge readiness, CI, comments. Display-only;
 //! everything links out to GitHub.
 
+use crate::i18n::tr;
 use crate::app::{Action, RepoView};
 use crate::markdown_view::{self, MdAction};
 use crate::theme;
@@ -38,8 +39,8 @@ pub fn card(ui: &mut Ui, rv: &mut RepoView, branch: &str, actions: &mut Vec<Acti
     }
     let Some(pr) = rv.prs.get(branch).cloned() else {
         ui.horizontal(|ui| {
-            ui.weak("No pull request for this branch.");
-            if ui.small_button("⟳").on_hover_text("Reload PR status").clicked() {
+            ui.weak(tr("No pull request for this branch."));
+            if ui.small_button("⟳").on_hover_text(tr("Reload PR status")).clicked() {
                 actions.push(Action::FetchPrs { force: true });
             }
         });
@@ -56,7 +57,7 @@ pub fn card(ui: &mut Ui, rv: &mut RepoView, branch: &str, actions: &mut Vec<Acti
         ui.add(crate::icons::image(ui.ctx(), crate::icons::Icon::Github, sz, theme::TEXT()));
         let link = ui
             .add(egui::Label::new(RichText::new(format!("#{} {}", pr.number, pr.title)).strong().color(ui.visuals().hyperlink_color)).sense(egui::Sense::click()))
-            .on_hover_text("Open on GitHub");
+            .on_hover_text(tr("Open on GitHub"));
         if link.clicked() {
             actions.push(Action::OpenUrl(pr.url.clone()));
         }
@@ -68,18 +69,18 @@ pub fn card(ui: &mut Ui, rv: &mut RepoView, branch: &str, actions: &mut Vec<Acti
         badge(ui, ci, tone_color(tone));
         if let Some(r) = &pr.review_decision {
             let (label, tone) = match r.as_str() {
-                "APPROVED" => ("Approved", Tone::Good),
-                "CHANGES_REQUESTED" => ("Changes requested", Tone::Bad),
-                _ => ("Review required", Tone::Warn),
+                "APPROVED" => (tr("Approved"), Tone::Good),
+                "CHANGES_REQUESTED" => (tr("Changes requested"), Tone::Bad),
+                _ => (tr("Review required"), Tone::Warn),
             };
             if label != ready {
                 badge(ui, label, tone_color(tone));
             }
         }
-        if pr.state == "OPEN" && ui.small_button("Review").on_hover_text("Open it in review mode: files changed, commits and conversation").clicked() {
+        if pr.state == "OPEN" && ui.small_button(tr("Review")).on_hover_text(tr("Open it in review mode: files changed, commits and conversation")).clicked() {
             actions.push(Action::OpenReview { base: None, head: String::new(), pr: Some(pr.number) });
         }
-        if ui.small_button("⟳").on_hover_text("Reload PR status").clicked() {
+        if ui.small_button("⟳").on_hover_text(tr("Reload PR status")).clicked() {
             actions.push(Action::FetchPrs { force: true });
         }
     });
@@ -92,7 +93,7 @@ pub fn card(ui: &mut Ui, rv: &mut RepoView, branch: &str, actions: &mut Vec<Acti
             }
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.weak("Loading checks and comments…");
+                ui.weak(tr("Loading checks and comments…"));
             });
         }
         Some(Err(e)) => {
@@ -103,10 +104,10 @@ pub fn card(ui: &mut Ui, rv: &mut RepoView, branch: &str, actions: &mut Vec<Acti
             let running = d.checks.iter().filter(|c| c.state == CiState::Pending).count();
             if !d.checks.is_empty() {
                 let title = format!(
-                    "Checks  {} passed{}{}",
-                    d.checks.len() - failing - running,
-                    if failing > 0 { format!(" · {failing} failing") } else { String::new() },
-                    if running > 0 { format!(" · {running} running") } else { String::new() },
+                    "{}{}{}",
+                    tf!("Checks  {n} passed", n = d.checks.len() - failing - running),
+                    if failing > 0 { tf!(" · {failing} failing", failing = failing) } else { String::new() },
+                    if running > 0 { tf!(" · {running} running", running = running) } else { String::new() },
                 );
                 egui::CollapsingHeader::new(RichText::new(title).small())
                     .id_salt(("pr_checks", branch))
@@ -138,16 +139,16 @@ pub fn card(ui: &mut Ui, rv: &mut RepoView, branch: &str, actions: &mut Vec<Acti
             }
 
             let threads = if d.unresolved_threads > 0 {
-                format!(" · {} unresolved thread{}", d.unresolved_threads, if d.unresolved_threads == 1 { "" } else { "s" })
+                tfn!(d.unresolved_threads, " · {n} unresolved thread", " · {n} unresolved threads")
             } else {
                 String::new()
             };
-            egui::CollapsingHeader::new(RichText::new(format!("Comments ({}){threads}", d.comments.len())).small())
+            egui::CollapsingHeader::new(RichText::new(tf!("Comments ({n}){threads}", n = d.comments.len(), threads = threads)).small())
                 .id_salt(("pr_comments", branch))
                 .default_open(true)
                 .show(ui, |ui| {
                     if d.comments.is_empty() {
-                        ui.weak("No comments yet.");
+                        ui.weak(tr("No comments yet."));
                     }
                     for c in &d.comments {
                         ui.horizontal_wrapped(|ui| {
@@ -157,7 +158,7 @@ pub fn card(ui: &mut Ui, rv: &mut RepoView, branch: &str, actions: &mut Vec<Acti
                                 CommentKind::Review { state } => {
                                     let (t, col) = match state.as_str() {
                                         "APPROVED" => ("approved", theme::ADDED()),
-                                        "CHANGES_REQUESTED" => ("requested changes", theme::ERROR()),
+                                        "CHANGES_REQUESTED" => (tr("requested changes"), theme::ERROR()),
                                         _ => ("reviewed", theme::TEXT_DIM()),
                                     };
                                     ui.label(RichText::new(t).small().color(col));
@@ -169,12 +170,12 @@ pub fn card(ui: &mut Ui, rv: &mut RepoView, branch: &str, actions: &mut Vec<Acti
                                     };
                                     ui.label(RichText::new(loc).small().monospace().color(theme::ACCENT()));
                                     if *replies > 0 {
-                                        ui.label(RichText::new(format!("+{replies} replies")).small().color(theme::TEXT_DIM()));
+                                        ui.label(RichText::new(tf!("+{replies} replies", replies = replies)).small().color(theme::TEXT_DIM()));
                                     }
                                 }
                             }
                             ui.label(RichText::new(c.created_at.get(..16).unwrap_or(&c.created_at).replace('T', " ")).small().color(theme::TEXT_DIM()));
-                            if !c.url.is_empty() && ui.small_button("Open").clicked() {
+                            if !c.url.is_empty() && ui.small_button(tr("Open")).clicked() {
                                 actions.push(Action::OpenUrl(c.url.clone()));
                             }
                         });

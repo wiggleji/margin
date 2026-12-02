@@ -5,6 +5,7 @@
 //! Contributors to it ("who knows this?"); a person narrows Directories to
 //! them ("where do they work?").
 
+use crate::i18n::tr;
 use crate::app::{Action, RepoView};
 use crate::theme;
 use eframe::egui::{self, Align, Align2, Color32, FontId, Layout, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
@@ -184,7 +185,7 @@ fn header(ui: &mut Ui, widths: &[f32], titles: &[(&str, Option<Sort>)], sort: &m
             let text = RichText::new(if on { format!("{t} ↓") } else { t.to_string() }).small().color(if on { theme::ACCENT() } else { theme::TEXT_DIM() });
             match s {
                 Some(s) => {
-                    if c.add(egui::Label::new(text).sense(Sense::click())).on_hover_text("Sort by this").clicked() {
+                    if c.add(egui::Label::new(text).sense(Sense::click())).on_hover_text(tr("Sort by this")).clicked() {
                         *sort = *s;
                     }
                 }
@@ -207,11 +208,11 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<Action>) {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             let typing = ui.memory(|m| m.focused().is_some());
-            if ui.button("‹ History").on_hover_text("Back to the history (Esc)").clicked() || (!typing && ui.input(|i| i.key_pressed(egui::Key::Escape))) {
+            if ui.button(tr("‹ History")).on_hover_text(tr("Back to the history (Esc)")).clicked() || (!typing && ui.input(|i| i.key_pressed(egui::Key::Escape))) {
                 actions.push(Action::CloseInsights);
             }
             ui.add_space(6.0);
-            ui.label(RichText::new("Insights").strong());
+            ui.label(RichText::new(tr("Insights")).strong());
             ui.label(RichText::new(format!("· {repo_name}")).color(theme::TEXT_DIM()));
             if s.data.is_none() {
                 ui.spinner();
@@ -219,7 +220,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<Action>) {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 use crate::widgets::{Seg, segmented};
                 // (right to left: these appear in reverse order)
-                let scopes = [Seg::new(None, branch.clone()).tip("This branch's history"), Seg::new(None, "All branches").tip("Every local and remote branch and tag")];
+                let scopes = [Seg::new(None, branch.clone()).tip(tr("This branch's history")), Seg::new(None, tr("All branches")).tip(tr("Every local and remote branch and tag"))];
                 if let Some(i) = segmented(ui, &scopes, Some(s.all_branches as usize))
                     && (i == 1) != s.all_branches
                 {
@@ -227,7 +228,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<Action>) {
                     actions.push(Action::LoadInsights);
                 }
                 ui.add_space(6.0);
-                let ranges = [(Range::Days30, "30 days"), (Range::Days90, "90 days"), (Range::Year, "1 year"), (Range::All, "All time")];
+                let ranges = [(Range::Days30, tr("30 days")), (Range::Days90, tr("90 days")), (Range::Year, tr("1 year")), (Range::All, tr("All time"))];
                 let segs: Vec<Seg> = ranges.iter().map(|(_, l)| Seg::new(None, *l)).collect();
                 let cur = ranges.iter().position(|(r, _)| *r == s.range);
                 if let Some(i) = segmented(ui, &segs, cur)
@@ -240,7 +241,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<Action>) {
         });
         ui.horizontal_wrapped(|ui| {
             use crate::widgets::{Seg, segmented};
-            let tabs = [(Tab::Overview, "Overview"), (Tab::Folders, "Directories"), (Tab::People, "Contributors"), (Tab::Hotspots, "Hotspots")];
+            let tabs = [(Tab::Overview, tr("Overview")), (Tab::Folders, tr("Directories")), (Tab::People, tr("Contributors")), (Tab::Hotspots, tr("Hotspots"))];
             let segs: Vec<Seg> = tabs.iter().map(|(_, l)| Seg::new(None, *l)).collect();
             if let Some(i) = segmented(ui, &segs, tabs.iter().position(|(t, _)| *t == s.tab)) {
                 s.tab = tabs[i].0;
@@ -248,18 +249,18 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<Action>) {
             ui.add_space(8.0);
             // the filters, as chips to take off
             if let Some(p) = s.filter.path.clone()
-                && chip(ui, "Folder", &format!("{p}/"))
+                && chip(ui, tr("Folder"), &format!("{p}/"))
             {
                 s.filter.path = None;
             }
             if let Some(a) = s.filter.author.clone()
-                && chip(ui, "Person", &a)
+                && chip(ui, tr("Person"), &a)
             {
                 s.filter.author = None;
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.checkbox(&mut s.filter.skip_generated, "Ignore generated files")
-                    .on_hover_text("Leave out lock files, vendored and generated code (package-lock.json, Cargo.lock, vendor/, *.min.js, schema.rb, …): their line counts drown the rest");
+                ui.checkbox(&mut s.filter.skip_generated, tr("Ignore generated files"))
+                    .on_hover_text(tr("Leave out lock files, vendored and generated code (package-lock.json, Cargo.lock, vendor/, *.min.js, schema.rb, …): their line counts drown the rest"));
             });
         });
         ui.add_space(4.0);
@@ -271,16 +272,16 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<Action>) {
                 ui.add_space(20.0);
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.weak("Reading the history…");
+                    ui.weak(tr("Reading the history…"));
                 });
                 return;
             }
             Some(Err(e)) => {
-                ui.colored_label(theme::ERROR(), format!("Couldn't read the history: {e}"));
+                ui.colored_label(theme::ERROR(), tf!("Couldn't read the history: {e}", e = e));
                 return;
             }
             Some(Ok(c)) if c.len() >= margin_core::insights::MAX_COMMITS => {
-                ui.label(RichText::new(format!("Only the newest {} commits are counted.", margin_core::insights::MAX_COMMITS)).small().color(theme::TEXT_DIM()));
+                ui.label(RichText::new(tf!("Only the newest {n} commits are counted.", n = margin_core::insights::MAX_COMMITS)).small().color(theme::TEXT_DIM()));
             }
             _ => {}
         }
@@ -295,7 +296,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<Action>) {
             ui.add_space(6.0);
             if st.commits == 0 {
                 ui.add_space(10.0);
-                ui.weak(if filter.path.is_some() || filter.author.is_some() { "No commits match these filters in this range." } else { "No commits in this range." });
+                ui.weak(if filter.path.is_some() || filter.author.is_some() { tr("No commits match these filters in this range.") } else { tr("No commits in this range.") });
                 return;
             }
             match tab {
@@ -344,7 +345,7 @@ fn chip(ui: &mut Ui, what: &str, value: &str) -> bool {
             ui.spacing_mut().item_spacing.x = 4.0;
             ui.label(RichText::new(what).small().color(theme::ACCENT()));
             ui.label(RichText::new(value).monospace().color(theme::ACCENT()));
-            close = ui.add(egui::Button::new(RichText::new("×").color(theme::ACCENT())).frame(false)).on_hover_text(format!("Clear the {}", what.to_lowercase())).clicked();
+            close = ui.add(egui::Button::new(RichText::new("×").color(theme::ACCENT())).frame(false)).on_hover_text(tf!("Clear the {what}", what = crate::i18n::lower(what))).clicked();
         });
     });
     close
@@ -373,27 +374,27 @@ fn overview(ui: &mut Ui, st: &Stats, pick: &mut Option<Pick>) {
     let big = |t: String| RichText::new(t).size(big_size).strong();
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-        stat_tile(ui, tile_w, "Commits", |ui| {
+        stat_tile(ui, tile_w, tr("Commits"), |ui| {
             ui.label(big(st.commits.to_string()));
         });
-        stat_tile(ui, tile_w, "People", |ui| {
+        stat_tile(ui, tile_w, tr("People"), |ui| {
             ui.label(big(st.people.len().to_string()));
         });
-        stat_tile(ui, tile_w, "Files changed", |ui| {
+        stat_tile(ui, tile_w, tr("Files changed"), |ui| {
             ui.label(big(st.files.to_string()));
         });
-        stat_tile(ui, tile_w, "Lines", |ui| {
+        stat_tile(ui, tile_w, tr("Lines"), |ui| {
             ui.label(big(format!("+{}", k(st.added))).color(theme::ADDED()));
             ui.label(big(format!("−{}", k(st.removed))).color(theme::REMOVED()));
         });
     });
 
-    section(ui, "Commits per week");
+    section(ui, tr("Commits per week"));
     week_chart(ui, &st.weeks);
 
-    section(ui, "When work happens");
+    section(ui, tr("When work happens"));
     heatmap(ui, &st.hours);
-    ui.label(RichText::new("Commit times in your time zone.").small().color(theme::TEXT_DIM()));
+    ui.label(RichText::new(tr("Commit times in your time zone.")).small().color(theme::TEXT_DIM()));
 
     // busiest folders (two levels deep) and most active people, side by side
     let half = (ui.available_width() - 16.0) / 2.0;
@@ -406,7 +407,7 @@ fn overview(ui: &mut Ui, st: &Stats, pick: &mut Option<Pick>) {
     let pmax = st.people.first().map_or(1, |p| p.1.commits).max(1);
     let mut lists = |ui: &mut Ui, which: usize, w: f32| {
         if which == 0 {
-            section(ui, "Busiest folders");
+            section(ui, tr("Busiest folders"));
             for (p, n) in &tops {
                 let r = row(ui, egui::Id::unique(("ins-top-folder", p.as_str())), false, &[w * 0.5, w * 0.35, w * 0.15], |ui, i| match i {
                     0 => {
@@ -417,12 +418,12 @@ fn overview(ui: &mut Ui, st: &Stats, pick: &mut Option<Pick>) {
                         ui.label(n.to_string());
                     }
                 });
-                if r.on_hover_text("Who works here").clicked() {
+                if r.on_hover_text(tr("Who works here")).clicked() {
                     *pick = Some(Pick::Folder(p.to_string(), true));
                 }
             }
         } else {
-            section(ui, "Most active");
+            section(ui, tr("Most active"));
             for (who, p) in st.people.iter().take(6) {
                 let r = row(ui, egui::Id::unique(("ins-top-person", who.as_str())), false, &[w * 0.5, w * 0.35, w * 0.15], |ui, i| match i {
                     0 => {
@@ -434,7 +435,7 @@ fn overview(ui: &mut Ui, st: &Stats, pick: &mut Option<Pick>) {
                         ui.label(p.commits.to_string());
                     }
                 });
-                if r.on_hover_text("Where they work").clicked() {
+                if r.on_hover_text(tr("Where they work")).clicked() {
                     *pick = Some(Pick::Person(who.clone()));
                 }
             }
@@ -490,17 +491,17 @@ fn week_chart(ui: &mut Ui, weeks: &[usize]) {
         if on {
             let ago = n - 1 - i;
             let when = match ago {
-                0 => "this week".to_string(),
-                1 => "last week".to_string(),
-                a => format!("{a} weeks ago"),
+                0 => tr("this week").to_string(),
+                1 => tr("last week").to_string(),
+                a => tf!("{a} weeks ago", a = a),
             };
             egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::unique("ins-week-tip"), egui::PopupAnchor::Pointer).show(|ui| {
                 ui.label(format!("{c} commit{} · {when}", if c == 1 { "" } else { "s" }));
             });
         }
     }
-    p.text(pos2(plot.left(), rect.bottom()), Align2::LEFT_BOTTOM, format!("{n} weeks ago"), small.clone(), theme::TEXT_DIM());
-    p.text(pos2(plot.right(), rect.bottom()), Align2::RIGHT_BOTTOM, "this week", small, theme::TEXT_DIM());
+    p.text(pos2(plot.left(), rect.bottom()), Align2::LEFT_BOTTOM, tf!("{n} weeks ago", n = n), small.clone(), theme::TEXT_DIM());
+    p.text(pos2(plot.right(), rect.bottom()), Align2::RIGHT_BOTTOM, tr("this week"), small, theme::TEXT_DIM());
 }
 
 fn heatmap(ui: &mut Ui, hours: &[[usize; 24]; 7]) {
@@ -513,7 +514,7 @@ fn heatmap(ui: &mut Ui, hours: &[[usize; 24]; 7]) {
     let p = ui.painter_at(rect);
     let small = FontId::proportional(10.5);
     let max = hours.iter().flatten().copied().max().unwrap_or(0).max(1);
-    let days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    let days = [tr("Mon"), tr("Tue"), tr("Wed"), tr("Thu"), tr("Fri"), tr("Sat"), tr("Sun")];
     for hr in (0..24).step_by(6) {
         p.text(pos2(rect.left() + label_w + hr as f32 * (cell + 2.0), rect.top()), Align2::LEFT_TOP, hr.to_string(), small.clone(), theme::TEXT_DIM());
     }
@@ -536,7 +537,7 @@ fn heatmap(ui: &mut Ui, hours: &[[usize; 24]; 7]) {
 
 fn folders(ui: &mut Ui, st: &Stats, filter: &Filter, open: &mut HashSet<String>, pick: &mut Option<Pick>) {
     ui.label(
-        RichText::new("Click a folder to open it; click it again to see who works there. Folders where one person made 80% or more of the changes are marked.")
+        RichText::new(tr("Click a folder to open it; click it again to see who works there. Folders where one person made 80% or more of the changes are marked."))
             .small()
             .color(theme::TEXT_DIM()),
     );
@@ -544,7 +545,7 @@ fn folders(ui: &mut Ui, st: &Stats, filter: &Filter, open: &mut HashSet<String>,
     let w = ui.available_width().max(720.0);
     let widths = [w * 0.34, w * 0.13, w * 0.08, w * 0.14, w * 0.25, w * 0.06];
     let mut dummy = Sort::Commits;
-    header(ui, &widths, &[("Folder", None), ("", None), ("Commits", None), ("Lines", None), ("Main contributor", None), ("People", None)], &mut dummy);
+    header(ui, &widths, &[(tr("Folder"), None), ("", None), (tr("Commits"), None), (tr("Lines"), None), (tr("Main contributor"), None), (tr("People"), None)], &mut dummy);
     let max = st.folders.values().map(|f| f.commits).max().unwrap_or(1).max(1);
     // when narrowed to a folder, the tree starts there
     let root = filter.path.clone().filter(|p| st.folders.contains_key(p));
@@ -598,10 +599,10 @@ fn folders(ui: &mut Ui, st: &Stats, filter: &Filter, open: &mut HashSet<String>,
                     ui.label(RichText::new(format!("{:.0}%", share * 100.0)).color(theme::TEXT_DIM()));
                     if share >= 0.8 && f.commits >= 8 && filter.author.is_none() {
                         egui::Frame::new().fill(theme::lane(2).gamma_multiply(0.18)).corner_radius(4.0).inner_margin(egui::Margin::symmetric(5, 0)).show(ui, |ui| {
-                            ui.label(RichText::new("mostly one person").small().color(theme::lane(2)));
+                            ui.label(RichText::new(tr("mostly one person")).small().color(theme::lane(2)));
                         })
                         .response
-                        .on_hover_text("One person made most of the changes here: few others know this code");
+                        .on_hover_text(tr("One person made most of the changes here: few others know this code"));
                     }
                 }
             }
@@ -633,20 +634,20 @@ fn ago(now: i64, t: i64) -> String {
     match d {
         0 => "today".into(),
         1 => "yesterday".into(),
-        d if d < 45 => format!("{d}d ago"),
-        d => format!("{} mo ago", (d + 15) / 30),
+        d if d < 45 => tf!("{d}d ago", d = d),
+        d => tf!("{n} mo ago", n = (d + 15) / 30),
     }
 }
 
 fn people(ui: &mut Ui, st: &Stats, filter: &Filter, sort: &mut Sort, now: i64, pick: &mut Option<Pick>) {
-    ui.label(RichText::new("Click a person to see where they work. People are counted once each, as the repository's .mailmap names them.").small().color(theme::TEXT_DIM()));
+    ui.label(RichText::new(tr("Click a person to see where they work. People are counted once each, as the repository's .mailmap names them.")).small().color(theme::TEXT_DIM()));
     ui.add_space(4.0);
     let w = ui.available_width().max(760.0);
     let widths = [w * 0.22, w * 0.07, w * 0.1, w * 0.13, w * 0.07, w * 0.08, w * 0.22, w * 0.11];
     header(
         ui,
         &widths,
-        &[("Person", None), ("Commits", Some(Sort::Commits)), ("", None), ("Lines", Some(Sort::Lines)), ("Files", Some(Sort::Files)), ("Active days", Some(Sort::Days)), ("Works mostly in", None), ("Last commit", Some(Sort::Last))],
+        &[(tr("Person"), None), (tr("Commits"), Some(Sort::Commits)), ("", None), (tr("Lines"), Some(Sort::Lines)), (tr("Files"), Some(Sort::Files)), (tr("Active days"), Some(Sort::Days)), (tr("Works mostly in"), None), (tr("Last commit"), Some(Sort::Last))],
         sort,
     );
     let mut rows: Vec<&(String, margin_core::insights::PersonStat)> = st.people.iter().collect();
@@ -694,12 +695,12 @@ fn people(ui: &mut Ui, st: &Stats, filter: &Filter, sort: &mut Sort, now: i64, p
 }
 
 fn hotspots(ui: &mut Ui, st: &Stats, pick: &mut Option<Pick>) {
-    ui.label(RichText::new("Files changed most often, and by the most people: where bugs and merge conflicts tend to come from. Click one to see who changed it.").small().color(theme::TEXT_DIM()));
+    ui.label(RichText::new(tr("Files changed most often, and by the most people: where bugs and merge conflicts tend to come from. Click one to see who changed it.")).small().color(theme::TEXT_DIM()));
     ui.add_space(4.0);
     let w = ui.available_width().max(720.0);
     let widths = [w * 0.42, w * 0.14, w * 0.08, w * 0.12, w * 0.14, w * 0.1];
     let mut dummy = Sort::Commits;
-    header(ui, &widths, &[("File", None), ("", None), ("Commits", None), ("People", None), ("Lines", None), ("", None)], &mut dummy);
+    header(ui, &widths, &[(tr("File"), None), ("", None), (tr("Commits"), None), (tr("People"), None), (tr("Lines"), None), ("", None)], &mut dummy);
     let max = st.files_by_commits.first().map_or(1, |f| f.1.commits).max(1);
     for (path, f) in st.files_by_commits.iter().take(30) {
         let (dir, name) = path.rsplit_once('/').map_or(("", path.as_str()), |(d, n)| (d, n));
@@ -722,7 +723,7 @@ fn hotspots(ui: &mut Ui, st: &Stats, pick: &mut Option<Pick>) {
                         ui.label(RichText::new("busy").small().color(theme::lane(2)));
                     })
                     .response
-                    .on_hover_text("Many people change this file");
+                    .on_hover_text(tr("Many people change this file"));
                 }
             }
             4 => lines(ui, f.added, f.removed),

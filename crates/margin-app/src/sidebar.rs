@@ -1,4 +1,5 @@
 use crate::app::{Action, RepoView, Sel};
+use crate::i18n::tr;
 use crate::icons::{self, Icon};
 use crate::theme;
 use eframe::egui::{self, RichText, Ui};
@@ -31,13 +32,13 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, tasks_enabled: bool, my_tasks: Optio
         let r = ui.add(
             egui::TextEdit::singleline(&mut rv.sidebar_filter)
                 .id(fid)
-                .hint_text("Filter branches…")
+                .hint_text(tr("Filter branches…"))
                 .desired_width((ui.available_width() - clear_w).max(40.0)),
         );
         if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             rv.sidebar_filter.clear();
         }
-        if !rv.sidebar_filter.is_empty() && ui.small_button("×").on_hover_text("Clear the filter (Esc)").clicked() {
+        if !rv.sidebar_filter.is_empty() && ui.small_button("×").on_hover_text(tr("Clear the filter (Esc)")).clicked() {
             rv.sidebar_filter.clear();
         }
     });
@@ -55,12 +56,12 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, tasks_enabled: bool, my_tasks: Optio
         ui.style_mut().interaction.selectable_labels = false;
         ui.add_space(4.0);
         let n = snap.status.files.len();
-        if ui.selectable_label(rv.sel == Sel::Working, format!("Working directory ({n})")).clicked() {
+        if ui.selectable_label(rv.sel == Sel::Working, tf!("Working directory ({n})", n = n)).clicked() {
             actions.push(Action::Select(Sel::Working));
         }
         // Notes are on commits and branches; an older repository note still opens.
         if rv.has_note(&NoteTarget::Repo) {
-            let mut atoms = egui::Atoms::new("Repository notes");
+            let mut atoms = egui::Atoms::new(tr("Repository notes"));
             atoms.push_right(note_icon(theme::ACCENT()));
             if ui.selectable_label(false, atoms).clicked() {
                 actions.push(Action::OpenNote(NoteTarget::Repo));
@@ -72,13 +73,13 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, tasks_enabled: bool, my_tasks: Optio
         // Grouped by prefix (feature/, hotfix/, projectA/…) when 2+ branches share one.
         let n_local = snap.refs.iter().filter(|r| r.kind == RefKind::Local).count();
         let local: Vec<&RefInfo> = snap.refs.iter().filter(|r| r.kind == RefKind::Local && matches(&r.name)).collect();
-        let title = if filtering { format!("BRANCHES ({} of {n_local})", local.len()) } else { format!("BRANCHES ({n_local})") };
-        let cleanup_tip = "Clean up branches…\nFind branches you can delete: merged, gone on the remote, or old. Shows the list first; nothing is deleted until you confirm.";
+        let title = if filtering { tf!("BRANCHES ({shown} of {n_local})", shown = local.len(), n_local = n_local) } else { tf!("BRANCHES ({n_local})", n_local = n_local) };
+        let cleanup_tip = tr("Clean up branches…\nFind branches you can delete: merged, gone on the remote, or old. Shows the list first; nothing is deleted until you confirm.");
         let (_, cleanup) = section_b(ui, &title, "branches", true, filtering, (n_local > 1).then_some((crate::widgets::Glyph::Broom, cleanup_tip)), |ui| {
             if filtering {
                 // matches as a flat list with full names (no folders to open)
                 if local.is_empty() {
-                    ui.weak("    No matching branches");
+                    ui.weak(tr("    No matching branches"));
                 }
                 for r in &local {
                     local_row(ui, rv, r, &r.name, 0, isz, actions);
@@ -110,9 +111,9 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, tasks_enabled: bool, my_tasks: Optio
             let short = list.len() <= 8;
             let all_id = egui::Id::unique(("pulls-all", rv.repo.workdir.as_path()));
             let all: bool = ui.data(|d| d.get_temp(all_id)).unwrap_or(false);
-            list_section(ui, &format!("PULL REQUESTS ({})", list.len()), "pulls", short, |ui| {
+            list_section(ui, &tf!("PULL REQUESTS ({n})", n = list.len()), "pulls", short, |ui| {
                 if list.is_empty() {
-                    ui.weak("No open pull requests");
+                    ui.weak(tr("No open pull requests"));
                 }
                 const FIRST: usize = 10;
                 let more = list.len().saturating_sub(FIRST);
@@ -123,14 +124,14 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, tasks_enabled: bool, my_tasks: Optio
                         text = text.color(theme::TEXT_DIM());
                     }
                     let resp = ui.add(egui::Button::selectable(reviewing == Some(p.number), text).truncate().min_size(egui::vec2(ui.available_width(), 0.0)));
-                    let who = if p.review_requested { format!("{} · review requested", p.author) } else { p.author.clone() };
-                    let tip = format!("{} → {}\n{who} · +{} −{}{}\nClick to review", p.head, p.base, p.additions, p.deletions, if p.draft { " · draft" } else { "" });
+                    let who = if p.review_requested { tf!("{author} · review requested", author = p.author) } else { p.author.clone() };
+                    let tip = format!("{} → {}\n{who} · +{} −{}{}\n{}", p.head, p.base, p.additions, p.deletions, if p.draft { tr(" · draft") } else { "" }, tr("Click to review"));
                     if resp.on_hover_text(tip).clicked() {
                         actions.push(Action::OpenReview { base: None, head: String::new(), pr: Some(p.number) });
                     }
                 }
                 if more > 0 {
-                    let label = if all { "Show fewer".to_string() } else { format!("Show {more} more") };
+                    let label = if all { tr("Show fewer").to_string() } else { tf!("Show {more} more", more = more) };
                     if ui.link(RichText::new(label).small().color(theme::TEXT_DIM())).clicked() {
                         ui.data_mut(|d| d.insert_temp(all_id, !all));
                     }
@@ -142,7 +143,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, tasks_enabled: bool, my_tasks: Optio
         // Listed like branches (by the branch they have checked out); only
         // when the repository has more than one.
         if snap.worktrees.len() > 1 && !filtering {
-            section(ui, &format!("WORKTREES ({})", snap.worktrees.len()), "worktrees", true, |ui| {
+            section(ui, &tf!("WORKTREES ({n})", n = snap.worktrees.len()), "worktrees", true, |ui| {
                 for w in &snap.worktrees {
                     worktree_row(ui, rv, w, isz, actions);
                 }
@@ -151,25 +152,25 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, tasks_enabled: bool, my_tasks: Optio
 
         // ------------------------------------------------- recently re-attached
         if !rv.reattached.is_empty() && !filtering {
-            list_section(ui, &format!("RE-ATTACHED ({})", rv.reattached.len()), "reattached", true, |ui| {
+            list_section(ui, &tf!("RE-ATTACHED ({n})", n = rv.reattached.len()), "reattached", true, |ui| {
                     for e in &rv.reattached {
                         let short = |t: &str| t.strip_prefix("commit:").map(|c| c[..7.min(c.len())].to_string()).unwrap_or_else(|| t.to_string());
                         ui.horizontal(|ui| {
                             let mut atoms = egui::Atoms::new(note_icon(theme::ACCENT()));
                             atoms.push_right(format!("{} → {}", short(&e.from), short(&e.to)));
-                            let resp = ui.selectable_label(false, atoms).on_hover_text(format!(
-                                "Moved automatically (same change, git patch-id) at {}.\nClick to show the new commit.",
-                                margin_core::format_local(e.at)
+                            let resp = ui.selectable_label(false, atoms).on_hover_text(tf!(
+                                "Moved automatically (same change, git patch-id) at {when}.\nClick to show the new commit.",
+                                when = margin_core::format_local(e.at)
                             ));
                             if resp.clicked() {
                                 if let Some(c) = e.to.strip_prefix("commit:") {
                                     actions.push(Action::JumpTo(c.to_string()));
                                 }
                             }
-                            if ui.small_button("Undo").clicked() {
+                            if ui.small_button(tr("Undo")).clicked() {
                                 actions.push(Action::UndoReattach(e.id.clone()));
                             }
-                            if ui.small_button("Keep").clicked() {
+                            if ui.small_button(tr("Keep")).clicked() {
                                 actions.push(Action::KeepReattach(e.id.clone()));
                             }
                         });
@@ -179,7 +180,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, tasks_enabled: bool, my_tasks: Optio
 
         // ------------------------------------------------------- detached notes
         if !rv.detached.is_empty() && !filtering {
-            list_section(ui, &format!("DETACHED NOTES ({})", rv.detached.len()), "detached", true, |ui| {
+            list_section(ui, &tf!("DETACHED NOTES ({n})", n = rv.detached.len()), "detached", true, |ui| {
                     for d in &rv.detached {
                         let mut atoms = egui::Atoms::new(note_icon(theme::TEXT_DIM()));
                         atoms.push_right(crate::notes_panel::short_target(&d.note));
@@ -191,23 +192,23 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, tasks_enabled: bool, my_tasks: Optio
                         let resp = ui.selectable_label(open, atoms).on_hover_text(format!(
                             "{}{}",
                             d.reason.describe(),
-                            d.subject.as_ref().map(|s| format!("\nwas: {s}")).unwrap_or_default()
+                            d.subject.as_ref().map(|s| tf!("\nwas: {s}", s = s)).unwrap_or_default()
                         ));
                         if resp.clicked() {
                             actions.push(Action::OpenNote(d.note.clone()));
                         }
                         let t = d.note.clone();
                         resp.context_menu(|ui| {
-                            if ui.button("Open").clicked() {
+                            if ui.button(tr("Open")).clicked() {
                                 actions.push(Action::OpenNote(t.clone()));
                                 ui.close();
                             }
-                            if ui.button("Re-attach…").clicked() {
+                            if ui.button(tr("Re-attach…")).clicked() {
                                 actions.push(Action::ReattachDialog(t.clone()));
                                 ui.close();
                             }
-                            if ui.button("Delete…").clicked() {
-                                actions.push(Action::Confirm { msg: format!("Delete note {t}?"), action: Box::new(Action::DeleteNote(t.clone())) });
+                            if ui.button(tr("Delete…")).clicked() {
+                                actions.push(Action::Confirm { msg: tf!("Delete note {t}?", t = t), action: Box::new(Action::DeleteNote(t.clone())) });
                                 ui.close();
                             }
                         });
@@ -224,7 +225,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, tasks_enabled: bool, my_tasks: Optio
         let n_remotes = remotes.len();
         let up = margin_core::history::head_upstream(&snap.refs);
         let n_remote_refs: usize = remotes.values().map(Vec::len).sum();
-        let remotes_title = if filtering { format!("REMOTES ({n_remote_refs} matching)") } else { format!("REMOTES ({n_remotes})") };
+        let remotes_title = if filtering { tf!("REMOTES ({n_remote_refs} matching)", n_remote_refs = n_remote_refs) } else { tf!("REMOTES ({n_remotes})", n_remotes = n_remotes) };
         // (while filtering, only shown when something matches)
         if !filtering || n_remote_refs > 0 {
             section_f(ui, &remotes_title, "remotes", false, filtering, |ui| {
@@ -273,12 +274,12 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, tasks_enabled: bool, my_tasks: Optio
                             }
                             let name = r.name.clone();
                             resp.on_hover_text(&name).context_menu(|ui| {
-                                if ui.button("Checkout as tracking branch").clicked() {
+                                if ui.button(tr("Checkout as tracking branch")).clicked() {
                                     actions.push(Action::CheckoutRemote(name.clone()));
                                     ui.close();
                                 }
-                                if ui.button("Merge into current branch").clicked() {
-                                    actions.push(Action::Confirm { msg: format!("Merge {name}?"), action: Box::new(Action::Merge(name.clone())) });
+                                if ui.button(tr("Merge into current branch")).clicked() {
+                                    actions.push(Action::Confirm { msg: tf!("Merge {name}?", name = name), action: Box::new(Action::Merge(name.clone())) });
                                     ui.close();
                                 }
 
@@ -296,7 +297,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, tasks_enabled: bool, my_tasks: Optio
         // ----------------------------------------------------------------- tags
         let n_tags = snap.refs.iter().filter(|r| r.kind == RefKind::Tag).count();
         let tags: Vec<&RefInfo> = snap.refs.iter().filter(|r| r.kind == RefKind::Tag && matches(&r.name)).collect();
-        let tags_title = if filtering { format!("TAGS ({} matching)", tags.len()) } else { format!("TAGS ({n_tags})") };
+        let tags_title = if filtering { tf!("TAGS ({n} matching)", n = tags.len()) } else { tf!("TAGS ({n_tags})", n_tags = n_tags) };
         if !filtering || !tags.is_empty() {
             list_section_f(ui, &tags_title, "tags", false, filtering, |ui| {
                 for r in tags {
@@ -312,14 +313,14 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, tasks_enabled: bool, my_tasks: Optio
         if filtering {
             return;
         }
-        list_section(ui, &format!("STASHES ({})", snap.stashes.len()), "stashes", false, |ui| {
+        list_section(ui, &tf!("STASHES ({n})", n = snap.stashes.len()), "stashes", false, |ui| {
                 let now = margin_core::time_now();
                 for s in &snap.stashes {
                     let selected = matches!(&rv.sel, crate::app::Sel::Commit(id) if *id == s.id);
                     let resp = ui.selectable_label(selected, &s.title).on_hover_text(format!(
                         "{}\n{}{}",
                         s.name,
-                        if s.branch.is_empty() { String::new() } else { format!("made on {} · ", s.branch) },
+                        if s.branch.is_empty() { String::new() } else { tf!("made on {branch} · ", branch = s.branch) },
                         crate::commit_list::rel_time(now, s.time)
                     ));
                     if resp.clicked() {
@@ -328,17 +329,17 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, tasks_enabled: bool, my_tasks: Optio
                     let name = s.name.clone();
                     resp.context_menu(|ui| {
                         for (label, a) in [
-                            ("Pop", Action::StashPop(name.clone())),
-                            ("Apply", Action::StashApply(name.clone())),
-                            ("New branch from stash…", Action::StashBranchDialog(name.clone())),
+                            (tr("Pop"), Action::StashPop(name.clone())),
+                            (tr("Apply"), Action::StashApply(name.clone())),
+                            (tr("New branch from stash…"), Action::StashBranchDialog(name.clone())),
                         ] {
                             if ui.button(label).clicked() {
                                 actions.push(a);
                                 ui.close();
                             }
                         }
-                        if ui.button("Drop…").clicked() {
-                            actions.push(Action::Confirm { msg: format!("Drop {name}?"), action: Box::new(Action::StashDrop(name.clone())) });
+                        if ui.button(tr("Drop…")).clicked() {
+                            actions.push(Action::Confirm { msg: tf!("Drop {name}?", name = name), action: Box::new(Action::StashDrop(name.clone())) });
                             ui.close();
                         }
                     });
@@ -351,24 +352,24 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, tasks_enabled: bool, my_tasks: Optio
             ui.add_space(6.0);
             egui::Frame::new().fill(theme::BG_DARK()).corner_radius(6.0).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                ui.label(RichText::new("Use this repository's GitHub Issues for tasks?").strong());
-                ui.label(RichText::new("#123 in commits and branches like 123-fix link to issues, with titles and My tasks.").small().color(theme::TEXT_DIM()));
+                ui.label(RichText::new(tr("Use this repository's GitHub Issues for tasks?")).strong());
+                ui.label(RichText::new(tr("#123 in commits and branches like 123-fix link to issues, with titles and My tasks.")).small().color(theme::TEXT_DIM()));
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    if crate::widgets::primary_button(ui, "Use").clicked() {
+                    if crate::widgets::primary_button(ui, tr("Use")).clicked() {
                         actions.push(Action::SetRepoTasks(margin_core::config::TaskSource::Github));
                     }
-                    if ui.button("Not now").on_hover_text("Won't ask again for this repository (repo menu → Repository settings… to change it)").clicked() {
+                    if ui.button(tr("Not now")).on_hover_text(tr("Won't ask again for this repository (repo menu → Repository settings… to change it)")).clicked() {
                         actions.push(Action::DismissTasksPrompt);
                     }
                 });
             });
         }
         if tasks_enabled {
-            let title = if task_side.source.is_empty() { "MY TASKS".to_string() } else { format!("MY TASKS · {}", task_side.source.to_uppercase()) };
+            let title = if task_side.source.is_empty() { tr("MY TASKS").to_string() } else { tf!("MY TASKS · {source}", source = task_side.source.to_uppercase()) };
             let open = list_section(ui, &title, "mytasks", false, |ui| {
                 // where they come from, and a way to change it
-                if ui.link(RichText::new("Task source…").small().color(theme::TEXT_DIM())).on_hover_text("Repository settings: GitHub Issues, Jira, a ticket link, or none").clicked() {
+                if ui.link(RichText::new(tr("Task source…")).small().color(theme::TEXT_DIM())).on_hover_text(tr("Repository settings: GitHub Issues, Jira, a ticket link, or none")).clicked() {
                     actions.push(Action::OpenRepoSettings);
                 }
                 match my_tasks {
@@ -379,7 +380,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, tasks_enabled: bool, my_tasks: Optio
                         ui.colored_label(theme::ERROR(), e);
                     }
                     Some(Ok(list)) if list.is_empty() => {
-                        ui.weak("Nothing assigned");
+                        ui.weak(tr("Nothing assigned"));
                     }
                     Some(Ok(list)) => {
                         for t in list {
@@ -393,17 +394,17 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, tasks_enabled: bool, my_tasks: Optio
                             let key = t.key.trim_start_matches('#').to_string();
                             let slug = slug(&t.summary);
                             resp.context_menu(|ui| {
-                                if ui.button("Create branch for this task…").clicked() {
+                                if ui.button(tr("Create branch for this task…")).clicked() {
                                     actions.push(Action::NewBranchDialog { start: None, name: format!("feature/{key}-{slug}") });
                                     ui.close();
                                 }
-                                if ui.button("Open in browser").clicked() {
+                                if ui.button(tr("Open in browser")).clicked() {
                                     actions.push(Action::OpenUrl(t.url.clone()));
                                     ui.close();
                                 }
                             });
                         }
-                        if ui.small_button("Refresh").clicked() {
+                        if ui.small_button(tr("Refresh")).clicked() {
                             actions.push(Action::FetchMyTasks);
                         }
                     }
@@ -520,9 +521,9 @@ fn group_row(ui: &mut Ui, id: impl std::hash::Hash + std::fmt::Debug, label: &st
     row.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         ui.add_space(EYE_MARGIN);
         let tip = match shown {
-            0 => format!("All {count} hidden from the history — click to show them"),
-            n if n == count => format!("All {count} shown in the history — click to hide them"),
-            n => format!("{n} of {count} shown in the history — click to hide them"),
+            0 => tf!("All {count} hidden from the history — click to show them", count = count),
+            n if n == count => tf!("All {count} shown in the history — click to hide them", count = count),
+            n => tf!("{n} of {count} shown in the history — click to hide them", n = n, count = count),
         };
         eye_clicked = eye_icon(ui, shown > 0, shown > 0 && shown < count).on_hover_text(tip).clicked();
     });
@@ -643,7 +644,7 @@ fn branch_extras(ui: &mut Ui, rv: &RepoView, r: &RefInfo, task: &Option<String>,
         ui.label(RichText::new(t).small().color(theme::ACCENT()));
     }
     if note {
-        ui.add(icons::image(&ctx, Icon::Note, isz, theme::ACCENT())).on_hover_text("has a branch note");
+        ui.add(icons::image(&ctx, Icon::Note, isz, theme::ACCENT())).on_hover_text(tr("has a branch note"));
     }
     if let Some(pr) = rv.prs.get(&r.name) {
         let tone = crate::pr_view::tone_color(pr.readiness().1);
@@ -745,9 +746,9 @@ impl Badge {
             }
             ui.painter().galley(egui::pos2(x + Self::PAD, rect.center().y - g.size().y / 2.0), g, theme::TEXT());
             let tip = match act {
-                Some(SyncDir::Pull) => format!("{} behind {} — click to pull", self.behind, self.up),
-                Some(SyncDir::Push) => format!("{} ahead of {} — click to push", self.ahead, self.up),
-                None => format!("Upstream {} no longer exists on the remote", self.up),
+                Some(SyncDir::Pull) => tf!("{n} behind {up} — click to pull", n = self.behind, up = self.up),
+                Some(SyncDir::Push) => tf!("{n} ahead of {up} — click to push", n = self.ahead, up = self.up),
+                None => tf!("Upstream {up} no longer exists on the remote", up = self.up),
             };
             if resp.on_hover_text(tip).clicked() {
                 clicked = act;
@@ -763,7 +764,7 @@ const EYE_MARGIN: f32 = 14.0;
 
 /// Eye toggle at the right edge of a branch row: is it in the history graph?
 fn eye(ui: &mut Ui, shown: bool) -> egui::Response {
-    eye_icon(ui, shown, false).on_hover_text(if shown { "Shown in the history — click to hide" } else { "Hidden from the history — click to show" })
+    eye_icon(ui, shown, false).on_hover_text(if shown { tr("Shown in the history — click to hide") } else { tr("Hidden from the history — click to show") })
 }
 
 /// The eye itself; `partial` (a group with some branches shown) draws it fainter.
@@ -839,7 +840,7 @@ fn local_row(ui: &mut Ui, rv: &RepoView, r: &RefInfo, label: &str, depth: usize,
         });
         if let Some(p) = &elsewhere {
             ui.add(icons::image(ui.ctx(), Icon::FileDirectory, isz, theme::TEXT_DIM()))
-                .on_hover_text(format!("Checked out in worktree {}\nDouble-click to open it", p.display()));
+                .on_hover_text(tf!("Checked out in worktree {path}\nDouble-click to open it", path = p.display()));
         }
         branch_extras(ui, rv, r, &task_label, note, isz);
     });
@@ -857,7 +858,7 @@ fn local_row(ui: &mut Ui, rv: &RepoView, r: &RefInfo, label: &str, depth: usize,
                 Some(SyncDir::Push) if r.is_head => actions.push(Action::Push { force: false }),
                 Some(sync) => {
                     if let (Some(remote), Some(rb)) = (r.upstream_remote.clone(), r.upstream_branch.clone()) {
-                        let (branch, label) = (r.name.clone(), if sync == SyncDir::Pull { "Pull" } else { "Push" });
+                        let (branch, label) = (r.name.clone(), if sync == SyncDir::Pull { tr("Pull") } else { tr("Push") });
                         let f: std::sync::Arc<dyn Fn(&margin_core::git::Repo) -> margin_core::Result<String> + Send + std::marker::Sync> = if sync == SyncDir::Pull {
                             std::sync::Arc::new(move |repo| repo.fast_forward(&remote, &rb, &branch))
                         } else {
@@ -891,43 +892,43 @@ fn local_row(ui: &mut Ui, rv: &RepoView, r: &RefInfo, label: &str, depth: usize,
             }
         };
         if let Some(p) = &elsewhere {
-            item(ui, "Open worktree", Action::OpenRepo(p.clone()));
+            item(ui, tr("Open worktree"), Action::OpenRepo(p.clone()));
         } else if !is_head {
-            item(ui, "Checkout", Action::Checkout(name.clone()));
+            item(ui, tr("Checkout"), Action::Checkout(name.clone()));
         }
         if !is_head {
-            item(ui, "Merge into current branch", Action::Confirm { msg: format!("Merge {name} into the current branch?"), action: Box::new(Action::Merge(name.clone())) });
+            item(ui, tr("Merge into current branch"), Action::Confirm { msg: tf!("Merge {name} into the current branch?", name = name), action: Box::new(Action::Merge(name.clone())) });
         }
         // compare this branch's changes (review mode; the base can be changed there)
         if let Some(pr) = rv.prs.get(&name).filter(|p| p.state == "OPEN") {
-            item(ui, &format!("Review pull request #{}", pr.number), Action::OpenReview { base: None, head: String::new(), pr: Some(pr.number) });
+            item(ui, &tf!("Review pull request #{n}", n = pr.number), Action::OpenReview { base: None, head: String::new(), pr: Some(pr.number) });
         }
         let current = rv.snap.as_ref().and_then(|s| s.status.branch.clone()).filter(|c| *c != name);
         // (on main itself, "the default branch" and "current" are the same item)
         if !current.as_deref().is_some_and(margin_core::history::is_major) {
-            item(ui, "Compare with the default branch", Action::OpenReview { base: None, head: name.clone(), pr: None });
+            item(ui, tr("Compare with the default branch"), Action::OpenReview { base: None, head: name.clone(), pr: None });
         }
         if let Some(cur) = current {
-            item(ui, &format!("Compare with {cur} (current)"), Action::OpenReview { base: Some(cur.clone()), head: name.clone(), pr: None });
+            item(ui, &tf!("Compare with {cur} (current)", cur = cur), Action::OpenReview { base: Some(cur.clone()), head: name.clone(), pr: None });
         }
-        item(ui, "Compare two branches…", Action::OpenPaletteWith("compare branches".into()));
-        item(ui, "New branch from here…", Action::NewBranchDialog { start: Some(name.clone()), name: String::new() });
-        item(ui, "Branch notes", Action::FocusBranch(name.clone()));
-        item(ui, "Link task…", Action::LinkTaskDialog { branch: name.clone() });
+        item(ui, tr("Compare two branches…"), Action::OpenPaletteWith(tr("compare branches").into()));
+        item(ui, tr("New branch from here…"), Action::NewBranchDialog { start: Some(name.clone()), name: String::new() });
+        item(ui, tr("Branch notes"), Action::FocusBranch(name.clone()));
+        item(ui, tr("Link task…"), Action::LinkTaskDialog { branch: name.clone() });
         if let Some(t) = &task {
-            item(ui, &format!("Open {t}"), Action::FocusTask(t.clone()));
+            item(ui, &tf!("Open {t}", t = t), Action::FocusTask(t.clone()));
         }
-        item(ui, "Rename…", Action::RenameBranchDialog(name.clone()));
+        item(ui, tr("Rename…"), Action::RenameBranchDialog(name.clone()));
         ui.separator();
         let mut f = rv.graph_filter.clone();
         let solo = f.only.as_deref() == Some(name.as_str());
         f.only = if solo { None } else { Some(name.clone()) };
-        item(ui, if solo { "Show the other branches again" } else { "Show only this branch in history" }, Action::SetGraphFilter(f));
-        item(ui, "Copy name", Action::Copy(name.clone()));
+        item(ui, if solo { tr("Show the other branches again") } else { tr("Show only this branch in history") }, Action::SetGraphFilter(f));
+        item(ui, tr("Copy name"), Action::Copy(name.clone()));
         if !is_head {
             ui.separator();
-            item(ui, "Delete…", Action::Confirm { msg: format!("Delete branch {name}? Its branch note is kept under Detached notes."), action: Box::new(Action::DeleteBranch { name: name.clone(), force: false }) });
-            item(ui, "Force delete…", Action::Confirm { msg: format!("Force-delete {name}? Unmerged commits will be lost."), action: Box::new(Action::DeleteBranch { name: name.clone(), force: true }) });
+            item(ui, tr("Delete…"), Action::Confirm { msg: tf!("Delete branch {name}? Its branch note is kept under Detached notes.", name = name), action: Box::new(Action::DeleteBranch { name: name.clone(), force: false }) });
+            item(ui, tr("Force delete…"), Action::Confirm { msg: tf!("Force-delete {name}? Unmerged commits will be lost.", name = name), action: Box::new(Action::DeleteBranch { name: name.clone(), force: true }) });
         }
     });
 }
@@ -943,7 +944,7 @@ fn worktree_row(ui: &mut Ui, rv: &RepoView, w: &crate::jobs::WorktreeInfo, isz: 
     let folder_extra = folder_diff(&folder, wt.branch.as_deref().unwrap_or(""), if wt.main { None } else { main_folder.as_deref() });
     let label = match (&wt.branch, &wt.head) {
         (Some(b), _) => b.clone(),
-        (None, Some(h)) => format!("detached at {}", &h[..7.min(h.len())]),
+        (None, Some(h)) => tf!("detached at {sha}", sha = &h[..7.min(h.len())]),
         (None, None) => "detached".into(),
     };
     let resp = ui
@@ -970,7 +971,7 @@ fn worktree_row(ui: &mut Ui, rv: &RepoView, w: &crate::jobs::WorktreeInfo, isz: 
                 })
                 .inner;
             if !detail.is_empty() {
-                ui.label(RichText::new(detail).small().color(theme::TEXT_DIM())).on_hover_text(format!("Folder: {folder}"));
+                ui.label(RichText::new(detail).small().color(theme::TEXT_DIM())).on_hover_text(tf!("Folder: {folder}", folder = folder));
             }
             resp
         })
@@ -979,7 +980,7 @@ fn worktree_row(ui: &mut Ui, rv: &RepoView, w: &crate::jobs::WorktreeInfo, isz: 
     let hover = format!(
         "{}{}",
         path.display(),
-        if w.current { "\n(this tab)" } else { "\nDouble-click to open in a tab" }
+        if w.current { tr("\n(this tab)") } else { tr("\nDouble-click to open in a tab") }
     );
     let resp = resp.on_hover_text(hover);
     if resp.clicked() {
@@ -1005,16 +1006,16 @@ fn worktree_row(ui: &mut Ui, rv: &RepoView, w: &crate::jobs::WorktreeInfo, isz: 
             }
         };
         if !current && !prunable {
-            item(ui, "Open in tab", Action::OpenRepo(path.clone()));
+            item(ui, tr("Open in tab"), Action::OpenRepo(path.clone()));
         }
         if !prunable {
             item(ui, crate::platform::REVEAL_LABEL, Action::OpenPath { path: path.clone(), terminal: false });
-            item(ui, "Open in Terminal", Action::OpenPath { path: path.clone(), terminal: true });
+            item(ui, tr("Open in Terminal"), Action::OpenPath { path: path.clone(), terminal: true });
         }
-        item(ui, "Copy path", Action::Copy(path.display().to_string()));
+        item(ui, tr("Copy path"), Action::Copy(path.display().to_string()));
         if prunable {
             ui.separator();
-            item(ui, "Prune missing worktrees", Action::RunGit { label: "Prune worktrees".into(), f: std::sync::Arc::new(|r| r.prune_worktrees()) });
+            item(ui, tr("Prune missing worktrees"), Action::RunGit { label: "Prune worktrees".into(), f: std::sync::Arc::new(|r| r.prune_worktrees()) });
         } else if !main && !current {
             ui.separator();
             let p = path.display().to_string();
@@ -1022,8 +1023,8 @@ fn worktree_row(ui: &mut Ui, rv: &RepoView, w: &crate::jobs::WorktreeInfo, isz: 
                 let p = p.clone();
                 Action::RunGit { label: "Remove worktree".into(), f: std::sync::Arc::new(move |r| r.remove_worktree(&p, force).map(|_| String::new())) }
             };
-            item(ui, "Remove…", Action::Confirm { msg: format!("Remove the worktree folder {p}?\n(Refused if it has uncommitted changes.)"), action: Box::new(remove(false)) });
-            item(ui, "Force remove…", Action::Confirm { msg: format!("Force-remove {p}? Uncommitted changes in it are lost."), action: Box::new(remove(true)) });
+            item(ui, tr("Remove…"), Action::Confirm { msg: tf!("Remove the worktree folder {p}?\n(Refused if it has uncommitted changes.)", p = p), action: Box::new(remove(false)) });
+            item(ui, tr("Force remove…"), Action::Confirm { msg: tf!("Force-remove {p}? Uncommitted changes in it are lost.", p = p), action: Box::new(remove(true)) });
         }
     });
 }

@@ -57,6 +57,16 @@ CI builds and tests on Linux, Windows and macOS. Pull requests are squash-merged
 
 Maintainers release from `main` with *Actions → Release → Run workflow*; see [docs/RELEASING.md](docs/RELEASING.md). Versions follow `MAJOR.MINOR.PATCH`.
 
+## Translations
+
+Interface texts are written in English in the code: `tr("Commit")`, `tf!("Commit {n} files", n = n)` for texts with values, and `tfn!(n, "{n} file", "{n} files")` for counts. Each language is one JSON file in `crates/margin-app/locales/` (English text → translation).
+
+- **Fixing a translation:** edit the language's JSON file. Keep every `{placeholder}` and the punctuation style of the language.
+- **New text in the code:** wrap it with `tr` / `tf!` / `tfn!` and add it to every JSON file. `cargo test -p margin-app i18n` fails while any language is missing a text, has one the code no longer uses, or drops a placeholder.
+- **A new language:** add it to `Lang` in `crates/margin-app/src/i18n.rs` (id, native name, catalog file) and copy a JSON file to translate.
+
+Git terms: use what developers say in that language (Korean and Japanese use loanwords such as 커밋 / コミット; Chinese uses git's own Chinese terms such as 提交). Git's own messages and the MCP server stay in English.
+
 ## License
 
 By contributing you agree that your contributions are licensed under the [MIT License](LICENSE).

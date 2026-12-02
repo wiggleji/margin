@@ -6,6 +6,8 @@ Everything Margin does, in detail. For a quick start see the [README](../README.
 
 **Settings (⌘,)**: sections for Appearance, Accounts, Notes sync, Fetch, Tasks, and Diffs, each setting with a short explanation. Changes save automatically.
 
+**Language** (Settings → Appearance → Language): **System** (follows your computer's language) or English, 한국어 (Korean), 日本語 (Japanese), 简体中文 (Simplified Chinese). It applies right away (the macOS menu bar follows on the next start). Menus, buttons, dialogs and Margin's own messages are translated; commit messages, branch names, git's own messages and the MCP server stay as they are. Git terms follow what developers say in each language: loanwords in Korean (커밋, 브랜치, 푸시) and Japanese (コミット, ブランチ, プッシュ), git's own Chinese terms in Chinese (提交, 分支, 推送). The palette still finds commands by their English names.
+
 **Text size** (Settings → Appearance), applied right away: **Code and notes** (11–20 pt; diffs, notes, and commit messages; overrides `font_size` in config.json) and **Interface** (12–15 pt; lists, sidebar, toolbar, menus), kept separate so a bigger reading size doesn't reflow the whole window.
 
 **Fonts** (Settings → Appearance): any installed font for the **Interface** and for **Code and notes** (fixed-width fonts listed first), with a filter. Each block has its font and its size together, and Code and notes shows a preview. Characters a font lacks (Korean in a Latin code font, emoji) still come from the built-in and system fonts.

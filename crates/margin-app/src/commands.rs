@@ -1,5 +1,6 @@
 //! Every command shown in the palette, built from the current repo state.
 
+use crate::i18n::tr;
 use crate::app::{Action, MarginApp, RepoView, Sel};
 use crate::notes_panel::NoteTab;
 use crate::palette::{Command, Group, Item, Run, Step};
@@ -10,22 +11,27 @@ use std::sync::Arc;
 
 const CMD: &str = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" };
 
+/// A palette command. `title` and `hint` are English and shown translated;
+/// the English title stays searchable and names the command in the recent list.
 fn c(group: Group, title: &str, hint: &str, keywords: &str, steps: Vec<Step>, run: Run) -> Command {
-    Command { group, title: title.into(), hint: hint.into(), keywords: keywords.into(), steps, run }
+    let tr = crate::i18n::tr_dyn;
+    Command { group, key: format!("{}/{title}", group.label()), title: tr(title), hint: tr(hint), keywords: format!("{keywords} {title}"), steps, run }
 }
 
 fn pick(prompt: &str, items: Vec<Item>) -> Step {
-    Step::Pick { prompt: prompt.into(), items }
+    Step::Pick { prompt: crate::i18n::tr_dyn(prompt), items }
 }
 fn input(prompt: &str, initial: &str) -> Step {
-    Step::Input { prompt: prompt.into(), initial: initial.into(), optional: false }
+    Step::Input { prompt: crate::i18n::tr_dyn(prompt), initial: initial.into(), optional: false }
 }
 /// Text that may be left empty (↵ goes on without it).
 fn input_optional(prompt: &str) -> Step {
-    Step::Input { prompt: prompt.into(), initial: String::new(), optional: true }
+    Step::Input { prompt: crate::i18n::tr_dyn(prompt), initial: String::new(), optional: true }
 }
+/// (messages with values come translated already: `tf!`)
 fn confirm(msg: impl Into<String>) -> Step {
-    Step::Confirm(msg.into())
+    let msg: String = msg.into();
+    Step::Confirm(crate::i18n::tr_dyn(&msg))
 }
 
 /// Run a git operation in the background (refreshes afterwards).
@@ -78,10 +84,10 @@ pub fn build(app: &MarginApp) -> Vec<Command> {
     // Undo / redo the last git operation (what it would do, as the hint)
     let keys = |m: &str, o: &str| if cfg!(target_os = "macos") { m.to_string() } else { o.to_string() };
     if let Some(p) = rv.undo.last() {
-        v.push(c(Group::Commit, &format!("Undo “{}”", p.label), &format!("{} · {}", p.describe_undo(), keys("⌘Z", "Ctrl+Z")), "undo revert back restore", vec![], act(|_| vec![Action::UndoGit])));
+        v.push(c(Group::Commit, &tf!("Undo “{label}”", label = crate::i18n::tr_dyn(&p.label)), &format!("{} · {}", p.describe_undo(), keys("⌘Z", "Ctrl+Z")), "undo revert back restore", vec![], act(|_| vec![Action::UndoGit])));
     }
     if let Some(p) = rv.redo.last() {
-        v.push(c(Group::Commit, &format!("Redo “{}”", p.label), &format!("{} · {}", p.describe_redo(), keys("⌘⇧Z", "Ctrl+Shift+Z")), "redo again", vec![], act(|_| vec![Action::RedoGit])));
+        v.push(c(Group::Commit, &tf!("Redo “{label}”", label = crate::i18n::tr_dyn(&p.label)), &format!("{} · {}", p.describe_redo(), keys("⌘⇧Z", "Ctrl+Shift+Z")), "redo again", vec![], act(|_| vec![Action::RedoGit])));
     }
     v.push(c(Group::Branch, "Clean up branches…", "merged, gone on the remote, or old", "delete prune stale merged old branches tidy cleanup gone", vec![], act(|_| vec![Action::OpenCleanup])));
     v.push(c(Group::Commit, "Fix up a commit…", "fold the staged changes into an earlier commit", "fixup amend older commit squash autosquash fold", vec![], act(|_| vec![Action::OpenFixup])));
@@ -111,7 +117,7 @@ fn repository(app: &MarginApp, v: &mut Vec<Command>) {
     let tabs = app.tabs();
     let mut items: Vec<Item> = tabs
         .iter()
-        .map(|(p, n, active)| Item::new(n.clone(), if *active { "current tab".to_string() } else { format!("open tab · {}", p.display()) }, p.display().to_string()))
+        .map(|(p, n, active)| Item::new(n.clone(), if *active { tr("current tab").to_string() } else { format!("open tab · {}", p.display()) }, p.display().to_string()))
         .collect();
     for p in app.recent_closed(&tabs) {
         items.push(Item::new(name_of(&p), format!("recent · {}", crate::app::tilde(std::path::Path::new(&p))), p.clone()));
@@ -124,29 +130,31 @@ fn repository(app: &MarginApp, v: &mut Vec<Command>) {
     }
     // All repositories, and back to the tab (the same ⌘0)
     let key = if cfg!(target_os = "macos") { "⌘0" } else { "Ctrl+0" };
-    let back = app.rv.as_ref().map(|rv| format!("Back to {}", rv.repo.name()));
+    let back = app.rv.as_ref().map(|rv| tf!("Back to {repo}", repo = rv.repo.name()));
     let t = match (app.overview, back) {
         (true, Some(b)) => b,
-        _ => "All repositories".to_string(),
+        _ => tr("All repositories").to_string(),
     };
     v.push(c(Group::Navigate, &t, key, "overview glance dashboard tabs status all repos every repository", vec![], act(|_| vec![Action::ToggleOverview])));
     let key = if cfg!(target_os = "macos") { "⌘⇧↩" } else { "Ctrl+Shift+Enter" };
-    let t = if app.focus_diff { "Show the branches and history again" } else { "Focus on the diff" };
+    let t = if app.focus_diff { tr("Show the branches and history again") } else { tr("Focus on the diff") };
     v.push(c(Group::Navigate, t, key, "full width review zen hide sidebar history layout", vec![], act(|_| vec![Action::ToggleFocusDiff])));
     // View: each panel and sidebar section, as a toggle
     for p in &crate::view::PANES {
         let on = crate::view::shown(&app.state, p.id);
-        let title = format!("{} {}", if on { "Hide" } else { "Show" }, p.label.to_lowercase());
+        let what = crate::i18n::lower(&crate::i18n::tr_dyn(p.label));
+        let title = if on { tf!("Hide {what}", what = what) } else { tf!("Show {what}", what = what) };
         let id = p.id.to_string();
         v.push(c(Group::Navigate, &title, &crate::view::shortcut(p.digit), "view toggle panel layout show hide", vec![], act(move |_| vec![Action::ToggleView(id.clone())])));
     }
     for (sec, label) in crate::view::SECTIONS {
         let id = crate::view::section_id(sec);
         let on = crate::view::shown(&app.state, &id);
-        let title = format!("{} {} in the sidebar", if on { "Hide" } else { "Show" }, label.to_lowercase());
+        let what = crate::i18n::lower(&crate::i18n::tr_dyn(label));
+        let title = if on { tf!("Hide {what} in the sidebar", what = what) } else { tf!("Show {what} in the sidebar", what = what) };
         v.push(c(Group::Navigate, &title, "sidebar section", "view toggle sidebar section show hide", vec![], act(move |_| vec![Action::ToggleView(id.clone())])));
     }
-    let dock = if app.state.notes_under_history { "Move notes under the commit details" } else { "Move notes under the branches and history" };
+    let dock = if app.state.notes_under_history { tr("Move notes under the commit details") } else { tr("Move notes under the branches and history") };
     v.push(c(Group::Notes, dock, "", "panel position dock layout left right", vec![], act(|_| vec![Action::ToggleNotesDock])));
     v.push(c(Group::Notes, "Notes sync settings…", "iCloud · Dropbox · Drive", "cloud sync icloud dropbox google drive", vec![], act(|_| vec![Action::OpenSettings])));
     if app.rv.as_ref().is_some_and(|rv| matches!(rv.sync_state, margin_core::sync::RepoSync::Active { .. })) {
@@ -195,7 +203,7 @@ fn operation(rv: &RepoView, v: &mut Vec<Command>) {
     let verbs: &[&str] = if op == "merge" { &["continue", "abort"] } else { &["continue", "skip", "abort"] };
     for &verb in verbs {
         let title = format!("{} {op}", capitalize(verb));
-        let steps = if verb == "abort" { vec![confirm(format!("Abort the {op} and return to the state before it started?"))] } else { vec![] };
+        let steps = if verb == "abort" { vec![confirm(tf!("Abort the {op} and return to the state before it started?", op = crate::i18n::tr_dyn(&op)))] } else { vec![] };
         let label = title.clone();
         v.push(c(Group::Operation, &title, "", "conflict resolve", steps, git(&label, move |r, _| r.operation(op, verb))));
     }
@@ -264,9 +272,9 @@ fn commit(rv: &RepoView, v: &mut Vec<Command>) {
     v.push(c(Group::Commit, "Revert commit…", "", "undo", vec![input("Commit to revert", "HEAD"), confirm("Create a new commit that reverts it?")], git("Revert", |r, x| r.revert(&x[0]))));
     v.push(c(Group::Commit, "Cherry-pick commit…", "", "copy apply", vec![input("Commit (SHA or rev)", "")], git("Cherry-pick", |r, x| r.cherry_pick(&x[0]))));
     let modes = vec![
-        Item::new("Soft", "keep index and working tree", "soft"),
-        Item::new("Mixed", "keep working tree, reset index", "mixed"),
-        Item::new("Hard", "discard everything", "hard"),
+        Item::new(tr("Soft"), tr("keep index and working tree"), "soft"),
+        Item::new(tr("Mixed"), tr("keep working tree, reset index"), "mixed"),
+        Item::new(tr("Hard"), tr("discard everything"), "hard"),
     ];
     v.push(c(
         Group::Commit,
@@ -494,25 +502,25 @@ fn git_flow(rv: &RepoView, default_remote: &str, v: &mut Vec<Command>) {
         let k = kind.label();
         let existing: Vec<Item> = gitflow::branches(&rv.repo, &cfg, kind).unwrap_or_default().into_iter().map(Item::simple).collect();
         let (name_prompt, start_steps) = match kind {
-            Kind::Release | Kind::Hotfix => ("Version", vec![input("Version", "")]),
-            Kind::Support => ("Version", vec![input("Version", ""), input("Base (tag or commit)", &cfg.main)]),
-            _ => ("Name", vec![input("Name", "")]),
+            Kind::Release | Kind::Hotfix => (tr("Version"), vec![input("Version", "")]),
+            Kind::Support => (tr("Version"), vec![input("Version", ""), input("Base (tag or commit)", &cfg.main)]),
+            _ => (tr("Name"), vec![input("Name", "")]),
         };
         let _ = name_prompt;
         let cf = cfg.clone();
         v.push(c(
             Group::GitFlow,
-            &format!("{k}: Start…"),
+            &tf!("{k}: Start…", k = k),
             &format!("from {}", if matches!(kind, Kind::Hotfix | Kind::Support) { &cfg.main } else { &cfg.develop }),
             "git flow start new",
             start_steps,
-            git(&format!("Git flow {k} start"), move |r, x| gitflow::start(r, &cf, kind, &x[0], x.get(1).map(String::as_str))),
+            git(&tf!("Git flow {k} start", k = k), move |r, x| gitflow::start(r, &cf, kind, &x[0], x.get(1).map(String::as_str))),
         ));
         if existing.is_empty() {
             continue;
         }
         if kind.finishable() {
-            let mut steps = vec![pick(&format!("{k} to finish"), existing.clone())];
+            let mut steps = vec![pick(&tf!("{k} to finish", k = k), existing.clone())];
             if kind.tags() {
                 steps.push(input("Tag message (empty: default)", ""));
             }
@@ -523,11 +531,11 @@ fn git_flow(rv: &RepoView, default_remote: &str, v: &mut Vec<Command>) {
             let cf = cfg.clone();
             v.push(c(
                 Group::GitFlow,
-                &format!("{k}: Finish…"),
+                &tf!("{k}: Finish…", k = k),
                 "",
                 "git flow finish merge",
                 steps,
-                git(&format!("Git flow {k} finish"), move |r, x| {
+                git(&tf!("Git flow {k} finish", k = k), move |r, x| {
                     let msg = if kind.tags() { Some(x[1].as_str()) } else { None };
                     gitflow::finish(r, &cf, kind, &x[0], msg)
                 }),
@@ -537,11 +545,11 @@ fn git_flow(rv: &RepoView, default_remote: &str, v: &mut Vec<Command>) {
         let remote = default_remote.to_string();
         v.push(c(
             Group::GitFlow,
-            &format!("{k}: Publish…"),
-            &format!("push to {remote}"),
+            &tf!("{k}: Publish…", k = k),
+            &tf!("push to {remote}", remote = remote),
             "git flow publish push",
             vec![pick(k, existing)],
-            git(&format!("Git flow {k} publish"), move |r, x| gitflow::publish(r, &cf, kind, &x[0], &remote)),
+            git(&tf!("Git flow {k} publish", k = k), move |r, x| gitflow::publish(r, &cf, kind, &x[0], &remote)),
         ));
     }
 }
@@ -564,7 +572,7 @@ fn github(rv: &RepoView, current: Option<&str>, v: &mut Vec<Command>) {
         Some(Ok(list)) => list
             .iter()
             .map(|p| {
-                let mark = if p.review_requested { "review requested · " } else if p.mine { "yours · " } else { "" };
+                let mark = if p.review_requested { tr("review requested · ") } else if p.mine { "yours · " } else { "" };
                 Item::new(format!("#{} {}", p.number, p.title), format!("{mark}{} · {} → {}", p.author, p.head, p.base), p.number.to_string())
             })
             .collect(),
@@ -655,7 +663,7 @@ fn history_filter(rv: &RepoView, current: Option<&str>, branches: &[Item], v: &m
     ));
     let mut g = f.clone();
     g.hide_tags = !g.hide_tags;
-    let t = if f.hide_tags { "Show tags in history" } else { "Hide tags in history" };
+    let t = if f.hide_tags { tr("Show tags in history") } else { tr("Hide tags in history") };
     v.push(c(Group::Navigate, t, "", "graph filter", vec![], set(g)));
 }
 

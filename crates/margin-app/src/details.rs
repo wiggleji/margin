@@ -1,5 +1,6 @@
 //! Right-hand pane: working-directory staging + commit box, or commit details.
 
+use crate::i18n::tr;
 use crate::app::{Action, RepoView, Sel};
 use crate::diff_view::{DiffEvent, DiffMode};
 use crate::theme;
@@ -26,8 +27,8 @@ fn working(ui: &mut Ui, rv: &mut RepoView, prefs: &mut crate::diff_view::DiffPre
         let task = rv.current_branch().and_then(|b| rv.notes.task_for_branch_in(b, rv.task_style));
         let enter = if cfg!(target_os = "macos") { "⌘↵" } else { "Ctrl+↵" };
         let hint = match &task {
-            Some(t) => format!("{t}: summary   ({enter} to commit)"),
-            None => format!("Summary   ({enter} to commit)"),
+            Some(t) => tf!("{t}: summary   ({enter} to commit)", t = t, enter = enter),
+            None => tf!("Summary   ({enter} to commit)", enter = enter),
         };
         let (sum_id, body_id) = (egui::Id::unique("commit_summary"), egui::Id::unique("commit_body"));
         // ⌘↵ from either field commits (checked before the fields use the key).
@@ -40,7 +41,7 @@ fn working(ui: &mut Ui, rv: &mut RepoView, prefs: &mut crate::diff_view::DiffPre
         let s = ui.add(egui::TextEdit::singleline(&mut summary).hint_text(hint).desired_width(f32::INFINITY).id(sum_id));
         let b = ui.add(
             egui::TextEdit::multiline(&mut body)
-                .hint_text("Description (optional)")
+                .hint_text(tr("Description (optional)"))
                 .desired_rows(3)
                 .desired_width(f32::INFINITY)
                 .id(body_id),
@@ -61,48 +62,48 @@ fn working(ui: &mut Ui, rv: &mut RepoView, prefs: &mut crate::diff_view::DiffPre
             let can = (staged_n > 0 || rv.amend) && has_msg;
             // Say what the button will do: "Commit 2 files" / "Amend last commit".
             let label = if rv.amend {
-                "Amend last commit".to_string()
+                tr("Amend last commit").to_string()
             } else if staged_n > 0 {
-                format!("Commit {staged_n} file{}", if staged_n == 1 { "" } else { "s" })
+                tfn!(staged_n, "Commit {n} file", "Commit {n} files")
             } else {
-                "Commit".to_string()
+                tr("Commit").to_string()
             };
             let enter = if cfg!(target_os = "macos") { "⌘↵" } else { "Ctrl+↵" };
             // Why the button is off, in words (on the button, and under the row).
-            let why = (!can).then(|| if staged_n == 0 && !rv.amend { "Stage changes below to commit them" } else { "Write a summary to commit" });
+            let why = (!can).then(|| if staged_n == 0 && !rv.amend { tr("Stage changes below to commit them") } else { tr("Write a summary to commit") });
             // off: the plain disabled look (the accent colour faded is hard to read)
             let commit = if can { crate::widgets::primary_button(ui, &label) } else { ui.add_enabled(false, egui::Button::new(&label)) };
-            if commit.on_hover_text(format!("Commit the staged changes ({enter})")).on_disabled_hover_text(why.unwrap_or_default()).clicked() {
+            if commit.on_hover_text(tf!("Commit the staged changes ({enter})", enter = enter)).on_disabled_hover_text(why.unwrap_or_default()).clicked() {
                 actions.push(Action::Commit);
             }
-            if staged_n > 0 && !rv.amend && ui.small_button("Fix up…").on_hover_text("Fold the staged changes into an earlier commit of this branch instead of making a new one").clicked() {
+            if staged_n > 0 && !rv.amend && ui.small_button(tr("Fix up…")).on_hover_text(tr("Fold the staged changes into an earlier commit of this branch instead of making a new one")).clicked() {
                 actions.push(Action::OpenFixup);
             }
-            if ui.checkbox(&mut rv.amend, "Amend").changed() && rv.amend && rv.commit_msg.trim().is_empty() {
+            if ui.checkbox(&mut rv.amend, tr("Amend")).changed() && rv.amend && rv.commit_msg.trim().is_empty() {
                 rv.commit_msg = rv.repo.last_commit_message().unwrap_or_default();
             }
             if let Some(t) = &task {
-                if !rv.commit_msg.contains(t.as_str()) && ui.small_button(format!("Insert {t}")).clicked() {
+                if !rv.commit_msg.contains(t.as_str()) && ui.small_button(tf!("Insert {t}", t = t)).clicked() {
                     rv.commit_msg = format!("{t}: {}", rv.commit_msg);
                 }
             }
             // Summary length: git convention is ≤ 50 (soft) and ≤ 72 (hard).
             let n = summary.chars().count();
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if changed && ui.add(egui::Button::new((crate::icons::image(ui.ctx(), crate::icons::Icon::Stack, ui.text_style_height(&egui::TextStyle::Small), theme::TEXT()), egui::RichText::new("Stash…").small())).small().image_tint_follows_text_color(true)).on_hover_text("Put changes aside (all, only staged, or some files) to get back to later").clicked() {
+                if changed && ui.add(egui::Button::new((crate::icons::image(ui.ctx(), crate::icons::Icon::Stack, ui.text_style_height(&egui::TextStyle::Small), theme::TEXT()), egui::RichText::new(tr("Stash…")).small())).small().image_tint_follows_text_color(true)).on_hover_text(tr("Put changes aside (all, only staged, or some files) to get back to later")).clicked() {
                     actions.push(Action::StashDialog { paths: vec![] });
                 }
                 if n > 0 {
                     let color = if n > 72 { theme::ERROR() } else if n > 50 { theme::ACCENT() } else { theme::TEXT_DIM() };
                     ui.label(RichText::new(format!("{n}")).small().color(color))
-                        .on_hover_text("Summary length. Keep it under 50 characters if you can (72 at most).");
+                        .on_hover_text(tr("Summary length. Keep it under 50 characters if you can (72 at most)."));
                 }
             });
         });
         // why Commit is off, on its own line (not beside Amend)
         let can = (staged_n > 0 || rv.amend) && !rv.commit_msg.trim().is_empty();
         if !can {
-            let why = if staged_n == 0 && !rv.amend { "Stage changes below to commit them" } else { "Write a summary to commit" };
+            let why = if staged_n == 0 && !rv.amend { tr("Stage changes below to commit them") } else { tr("Write a summary to commit") };
             ui.label(RichText::new(why).small().color(theme::TEXT_DIM()));
         }
         ui.separator();
@@ -115,13 +116,13 @@ fn working(ui: &mut Ui, rv: &mut RepoView, prefs: &mut crate::diff_view::DiffPre
             DiffEvent::Hunk(a) => {
                 let staged_view = rv.work_diff.section(a.file) == Some(crate::diff_view::Section::Staged);
                 let what = match a.lines.len() {
-                    0 => "this hunk".to_string(),
-                    1 => "the selected line".to_string(),
-                    n => format!("the {n} selected lines"),
+                    0 => tr("this hunk").to_string(),
+                    1 => tr("the selected line").to_string(),
+                    n => tf!("the {n} selected lines", n = n),
                 };
                 let action = Action::Hunk { file: a.file, hunk: a.hunk, op: a.op, staged_view, lines: a.lines };
                 if a.op == crate::app::HunkOp::Discard {
-                    Action::Confirm { msg: format!("Discard {what}? This cannot be undone."), action: Box::new(action) }
+                    Action::Confirm { msg: tf!("Discard {what}? This cannot be undone.", what = what), action: Box::new(action) }
                 } else {
                     action
                 }
@@ -133,7 +134,7 @@ fn working(ui: &mut Ui, rv: &mut RepoView, prefs: &mut crate::diff_view::DiffPre
             DiffEvent::Mention(q) => Action::FetchMentions(q),
             DiffEvent::Discard(p) => {
                 let what = if p.len() == 1 { p[0].clone() } else { format!("{} files", p.len()) };
-                Action::Confirm { msg: format!("Discard changes to {what}? Untracked files are deleted. This cannot be undone."), action: Box::new(Action::Discard(p)) }
+                Action::Confirm { msg: tf!("Discard changes to {what}? Untracked files are deleted. This cannot be undone.", what = what), action: Box::new(Action::Discard(p)) }
             }
             DiffEvent::CopyPath(p) => Action::Copy(p),
             DiffEvent::FileHistory { path, blame } => Action::OpenFileView { path, blame },
@@ -158,7 +159,7 @@ fn commit(ui: &mut Ui, rv: &mut RepoView, prefs: &mut crate::diff_view::DiffPref
     let Some(d) = rv.commit_detail.clone() else {
         ui.horizontal(|ui| {
             ui.add(egui::Spinner::new().size(12.0));
-            ui.weak("Loading commit…");
+            ui.weak(tr("Loading commit…"));
         });
         return;
     };
@@ -182,20 +183,20 @@ fn commit(ui: &mut Ui, rv: &mut RepoView, prefs: &mut crate::diff_view::DiffPref
         // ---- metadata first
         let when = |t: i64| format!("{} {}", margin_core::format_local(t), margin_core::local_zone(t));
         egui::Grid::new("commit_meta").num_columns(2).spacing([10.0, 3.0]).show(ui, |ui| {
-            ui.weak("Commit");
+            ui.weak(tr("Commit"));
             ui.horizontal(|ui| {
                 // interface-sized (not the code size)
                 let ui_size = ui.style().text_styles[&egui::TextStyle::Body].size;
                 ui.label(RichText::new(&d.id[..12.min(d.id.len())]).family(egui::FontFamily::Monospace).size(ui_size - 0.5));
                 // Copy ▾: the SHA in either length, the message, or both
-                ui.menu_button(RichText::new("Copy ▾").small(), |ui| {
+                ui.menu_button(RichText::new(tr("Copy ▾")).small(), |ui| {
                     let (subject, _) = split_message(&d.message);
                     let short = d.id[..8.min(d.id.len())].to_string();
                     for (label, text) in [
-                        ("Full SHA", d.id.clone()),
-                        ("Short SHA", short.clone()),
-                        ("Message", d.message.trim_end().to_string()),
-                        ("Short SHA and title", format!("{short} {subject}")),
+                        (tr("Full SHA"), d.id.clone()),
+                        (tr("Short SHA"), short.clone()),
+                        (tr("Message"), d.message.trim_end().to_string()),
+                        (tr("Short SHA and title"), format!("{short} {subject}")),
                     ] {
                         if ui.button(label).clicked() {
                             actions.push(Action::Copy(text));
@@ -209,36 +210,36 @@ fn commit(ui: &mut Ui, rv: &mut RepoView, prefs: &mut crate::diff_view::DiffPref
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64);
             // who: the author (a different committer, e.g. who rebased or
             // applied it, as a quiet note)
-            ui.weak("Author");
+            ui.weak(tr("Author"));
             ui.horizontal_wrapped(|ui| {
                 ui.label(&d.author);
                 ui.label(RichText::new(&d.email).small().color(theme::TEXT_DIM()));
                 if d.committer != d.author {
-                    ui.label(RichText::new(format!("· committed by {}", d.committer)).small().color(theme::TEXT_DIM()));
+                    ui.label(RichText::new(tf!("· committed by {who}", who = d.committer)).small().color(theme::TEXT_DIM()));
                 }
             });
             ui.end_row();
             // when: written; the commit time too when it's different (rebased, amended)
-            ui.weak("Date");
+            ui.weak(tr("Date"));
             ui.horizontal_wrapped(|ui| {
                 let r = ui.label(when(d.author_time));
                 ui.label(RichText::new(format!("· {}", crate::commit_list::rel_time(now, d.author_time))).color(theme::TEXT_DIM()));
                 if d.commit_time != d.author_time {
-                    let c = ui.label(RichText::new("· committed later").small().color(theme::TEXT_DIM()));
-                    let tip = format!("Written {}\nCommitted {} ({})", when(d.author_time), when(d.commit_time), crate::commit_list::rel_time(now, d.commit_time));
+                    let c = ui.label(RichText::new(tr("· committed later")).small().color(theme::TEXT_DIM()));
+                    let tip = tf!("Written {written}\nCommitted {committed} ({ago})", written = when(d.author_time), committed = when(d.commit_time), ago = crate::commit_list::rel_time(now, d.commit_time));
                     r.on_hover_text(&tip);
                     c.on_hover_text(tip);
                 }
             });
             ui.end_row();
             if !d.parents.is_empty() {
-                ui.weak(if d.parents.len() == 1 { "Parent" } else { "Parents" });
+                ui.weak(if d.parents.len() == 1 { tr("Parent") } else { tr("Parents") });
                 // each parent: its short SHA (a link) and its title
                 ui.vertical(|ui| {
                     for p in &d.parents {
                         ui.horizontal(|ui| {
                             let ui_size = ui.style().text_styles[&egui::TextStyle::Body].size;
-                            if ui.link(RichText::new(&p[..8.min(p.len())]).family(egui::FontFamily::Monospace).size(ui_size - 0.5)).on_hover_text("Go to this commit").clicked() {
+                            if ui.link(RichText::new(&p[..8.min(p.len())]).family(egui::FontFamily::Monospace).size(ui_size - 0.5)).on_hover_text(tr("Go to this commit")).clicked() {
                                 actions.push(Action::JumpTo(p.clone()));
                             }
                             let subject = rv.snap.as_ref().and_then(|s| s.commits.iter().find(|c| &c.id == p)).map(|c| c.subject.clone());
@@ -252,7 +253,7 @@ fn commit(ui: &mut Ui, rv: &mut RepoView, prefs: &mut crate::diff_view::DiffPref
             }
             // Branches whose history contains this commit (local first).
             if !branches.is_empty() {
-                ui.weak("Branches");
+                ui.weak(tr("Branches"));
                 let all = branches.join(", ");
                 // chips, like the labels in the history; "+N more" expands in place
                 let all_id = egui::Id::unique(("commit-branches-all", &d.id));
@@ -265,13 +266,13 @@ fn commit(ui: &mut Ui, rv: &mut RepoView, prefs: &mut crate::diff_view::DiffPref
                     let n = if show_all { branches.len() } else { SHOW };
                     for b in branches.iter().take(n) {
                         let chip = egui::Button::new(RichText::new(b).color(theme::TEXT())).fill(theme::BG_DARK()).corner_radius(4.0);
-                        if ui.add(chip).on_hover_text("Show this branch").clicked() {
+                        if ui.add(chip).on_hover_text(tr("Show this branch")).clicked() {
                             actions.push(Action::GotoRev(b.clone()));
                         }
                     }
                     let more = branches.len().saturating_sub(SHOW);
                     if more > 0 {
-                        let label = if show_all { "Show fewer".to_string() } else { format!("+{more} more") };
+                        let label = if show_all { tr("Show fewer").to_string() } else { tf!("+{more} more", more = more) };
                         if ui.link(RichText::new(label).color(theme::TEXT_DIM())).on_hover_text(&all).clicked() {
                             ui.data_mut(|x| x.insert_temp(all_id, !show_all));
                         }
@@ -282,20 +283,20 @@ fn commit(ui: &mut Ui, rv: &mut RepoView, prefs: &mut crate::diff_view::DiffPref
             // Tasks: each key links to its ticket, with its title and status
             // once looked up (Jira / GitHub, through Settings → Accounts).
             if !task_rows.is_empty() {
-                ui.weak("Tasks");
+                ui.weak(tr("Tasks"));
                 ui.vertical(|ui| {
                     for (k, info) in &task_rows {
                         let info = info.as_ref();
                         ui.horizontal(|ui| {
                             match task_url(k) {
                                 Some(u) => {
-                                    if ui.link(RichText::new(format!("{k} ↗")).color(theme::ACCENT())).on_hover_text(format!("Open {u}")).clicked() {
+                                    if ui.link(RichText::new(format!("{k} ↗")).color(theme::ACCENT())).on_hover_text(tf!("Open {u}", u = u)).clicked() {
                                         actions.push(Action::OpenUrl(u));
                                     }
                                 }
                                 None => {
                                     ui.label(RichText::new(k).color(theme::ACCENT()));
-                                    if ui.link(RichText::new("Set up tasks…").small().color(theme::TEXT_DIM())).on_hover_text("Choose where this repository's tasks come from").clicked() {
+                                    if ui.link(RichText::new(tr("Set up tasks…")).small().color(theme::TEXT_DIM())).on_hover_text(tr("Choose where this repository's tasks come from")).clicked() {
                                         actions.push(Action::OpenRepoSettings);
                                     }
                                 }
@@ -314,12 +315,12 @@ fn commit(ui: &mut Ui, rv: &mut RepoView, prefs: &mut crate::diff_view::DiffPref
                                     }
                                     let mut tip = t.summary.clone();
                                     if let Some(a) = &t.assignee {
-                                        tip.push_str(&format!("\nAssignee: {a}"));
+                                        tip.push_str(&tf!("\nAssignee: {a}", a = a));
                                     }
                                     ui.add(egui::Label::new(RichText::new(&t.summary).color(theme::TEXT())).truncate()).on_hover_text(tip);
                                 }
                                 Some(Err(e)) => {
-                                    ui.label(RichText::new("couldn't load").small().color(theme::ERROR())).on_hover_text(e);
+                                    ui.label(RichText::new(tr("couldn't load")).small().color(theme::ERROR())).on_hover_text(e);
                                 }
                                 None => {}
                             }
@@ -363,11 +364,11 @@ fn commit(ui: &mut Ui, rv: &mut RepoView, prefs: &mut crate::diff_view::DiffPref
 /// New branch, then what it holds (untracked files included).
 fn stash_view(ui: &mut Ui, rv: &mut RepoView, st: &margin_core::git::Stash, prefs: &mut crate::diff_view::DiffPrefs, actions: &mut Vec<Action>) {
     let files: Vec<(usize, usize)> = rv.commit_diff.files.iter().map(|f| (f.added, f.removed)).collect();
-    let title = format!("Stash  {}", st.title);
+    let title = tf!("Stash  {title}", title = st.title);
     let mut header = |ui: &mut Ui| {
         let now = margin_core::time_now();
         ui.horizontal(|ui| {
-            ui.label(RichText::new("STASH").small().strong().color(theme::lane(3)));
+            ui.label(RichText::new(tr("STASH")).small().strong().color(theme::lane(3)));
             ui.label(RichText::new(&st.name).small().monospace().color(theme::TEXT_DIM()));
         });
         let big = crate::theme::content_size() + 2.0;
@@ -375,12 +376,12 @@ fn stash_view(ui: &mut Ui, rv: &mut RepoView, st: &margin_core::git::Stash, pref
         ui.horizontal_wrapped(|ui| {
             let mut meta = String::new();
             if !st.branch.is_empty() {
-                meta = format!("made on {} · ", st.branch);
+                meta = tf!("made on {branch} · ", branch = st.branch);
             }
             meta += &crate::commit_list::rel_time(now, st.time);
             let (a, r) = files.iter().fold((0, 0), |(a, r), f| (a + f.0, r + f.1));
             ui.label(RichText::new(meta).color(theme::TEXT_DIM()));
-            ui.label(RichText::new(format!("· {} file{}", files.len(), if files.len() == 1 { "" } else { "s" })).color(theme::TEXT_DIM()));
+            ui.label(RichText::new(tfn!(files.len(), "· {n} file", "· {n} files")).color(theme::TEXT_DIM()));
             if a > 0 {
                 ui.label(RichText::new(format!("+{a}")).color(theme::ADDED()));
             }
@@ -391,29 +392,29 @@ fn stash_view(ui: &mut Ui, rv: &mut RepoView, st: &margin_core::git::Stash, pref
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
             let name = st.name.clone();
-            if crate::widgets::primary_button(ui, "Pop").on_hover_text("Apply it to the working directory and remove the stash").clicked() {
+            if crate::widgets::primary_button(ui, tr("Pop")).on_hover_text(tr("Apply it to the working directory and remove the stash")).clicked() {
                 actions.push(Action::StashPop(name.clone()));
             }
-            if ui.button("Apply").on_hover_text("Apply it and keep the stash").clicked() {
+            if ui.button(tr("Apply")).on_hover_text(tr("Apply it and keep the stash")).clicked() {
                 actions.push(Action::StashApply(name.clone()));
             }
-            ui.menu_button("More ▾", |ui| {
-                if ui.button("Apply, restoring what was staged").on_hover_text("Changes that were staged when you stashed come back staged").clicked() {
+            ui.menu_button(tr("More ▾"), |ui| {
+                if ui.button(tr("Apply, restoring what was staged")).on_hover_text(tr("Changes that were staged when you stashed come back staged")).clicked() {
                     let n = name.clone();
                     actions.push(Action::RunGit { label: "Stash apply".into(), f: std::sync::Arc::new(move |r| r.stash_apply_index(&n).map(|_| String::new())) });
                     ui.close();
                 }
-                if ui.button("New branch from stash…").on_hover_text("A branch at the commit it was made on, with the stash applied (and removed)").clicked() {
+                if ui.button(tr("New branch from stash…")).on_hover_text(tr("A branch at the commit it was made on, with the stash applied (and removed)")).clicked() {
                     actions.push(Action::StashBranchDialog(name.clone()));
                     ui.close();
                 }
-                if ui.button("Copy message").clicked() {
+                if ui.button(tr("Copy message")).clicked() {
                     actions.push(Action::Copy(st.title.clone()));
                     ui.close();
                 }
             });
-            if ui.button(RichText::new("Drop…").color(theme::ERROR())).on_hover_text("Delete the stash").clicked() {
-                actions.push(Action::Confirm { msg: format!("Drop the stash “{}”? It can't be recovered easily.", st.title), action: Box::new(Action::StashDrop(name)) });
+            if ui.button(RichText::new(tr("Drop…")).color(theme::ERROR())).on_hover_text(tr("Delete the stash")).clicked() {
+                actions.push(Action::Confirm { msg: tf!("Drop the stash “{title}”? It can't be recovered easily.", title = st.title), action: Box::new(Action::StashDrop(name)) });
             }
         });
         ui.add_space(4.0);
@@ -423,7 +424,7 @@ fn stash_view(ui: &mut Ui, rv: &mut RepoView, st: &margin_core::git::Stash, pref
         header(ui);
         ui.horizontal(|ui| {
             ui.add(egui::Spinner::new().size(12.0));
-            ui.weak("Loading stash…");
+            ui.weak(tr("Loading stash…"));
         });
         return;
     }

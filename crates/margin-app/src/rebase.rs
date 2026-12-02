@@ -4,6 +4,7 @@
 //! The list reads like the history: newest at the top; a squash or fixup
 //! folds a commit into the one below it.
 
+use crate::i18n::tr;
 use crate::app::{Action as AppAction, RepoView};
 use crate::theme;
 use eframe::egui::{self, RichText, Ui};
@@ -28,6 +29,22 @@ const KINDS: [(Kind, &str, char, &str); 6] = [
     (Kind::Fixup, "Fixup", 'f', "Fold into the commit below, keeping that commit's message"),
     (Kind::Drop, "Drop", 'd', "Leave the commit out"),
 ];
+
+/// The actions' descriptions, shown with `tr_dyn` (the action names are
+/// git's own rebase commands and stay as they are), for the translation test.
+#[cfg(test)]
+#[allow(dead_code)]
+fn help_texts() -> Vec<String> {
+    use crate::i18n::tr_dyn;
+    vec![
+        tr_dyn("Keep the commit as it is"),
+        tr_dyn("Keep the changes, change the message"),
+        tr_dyn("Stop after it, to amend it or add commits; then Continue"),
+        tr_dyn("Fold into the commit below, and write the combined message"),
+        tr_dyn("Fold into the commit below, keeping that commit's message"),
+        tr_dyn("Leave the commit out"),
+    ]
+}
 
 fn kind_name(k: Kind) -> &'static str {
     KINDS.iter().find(|x| x.0 == k).map_or("", |x| x.1)
@@ -71,7 +88,7 @@ impl Plan {
     pub fn new(repo: &margin_core::git::Repo, base: &str) -> Result<Plan, String> {
         let items = rebase::commits(repo, base).map_err(|e| e.0)?;
         if items.is_empty() {
-            return Err("There are no commits after this one on the current branch.".into());
+            return Err(tr("There are no commits after this one on the current branch.").into());
         }
         let base_label = repo.run(&["log", "-1", "--format=%h %s", base]).map(|s| s.trim().to_string()).unwrap_or_else(|_| base.to_string());
         let branch = repo.run(&["rev-parse", "--abbrev-ref", "HEAD"]).map(|s| s.trim().to_string()).unwrap_or_default();
@@ -153,20 +170,20 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<AppAction>) {
         ui.horizontal_wrapped(|ui| {
             // Esc in a message box only leaves the box
             let typing = ui.memory(|m| m.focused().is_some()) || ui.data(|d| d.get_temp::<bool>(egui::Id::unique("rebase-typing"))).unwrap_or(false);
-            if ui.button("‹ History").on_hover_text("Back to the history without rebasing (Esc)").clicked() || (!typing && ui.input(|i| i.key_pressed(egui::Key::Escape))) {
+            if ui.button(tr("‹ History")).on_hover_text(tr("Back to the history without rebasing (Esc)")).clicked() || (!typing && ui.input(|i| i.key_pressed(egui::Key::Escape))) {
                 actions.push(AppAction::CloseRebase);
             }
             ui.add_space(6.0);
-            ui.label(RichText::new("Interactive rebase").strong());
+            ui.label(RichText::new(tr("Interactive rebase")).strong());
             ui.label(RichText::new(format!("{} · {} commit{} after", p.branch, p.rows.len(), if p.rows.len() == 1 { "" } else { "s" })).color(theme::TEXT_DIM()));
             ui.add(egui::Label::new(RichText::new(&p.base_label).monospace().color(theme::TEXT_DIM())).truncate());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let ok = problem.is_none() && !empty_msg && p.changed();
-                let b = ui.add_enabled(ok, egui::Button::new(RichText::new("Start rebase").strong()).fill(if ok { theme::ACCENT() } else { theme::BADGE() }));
+                let b = ui.add_enabled(ok, egui::Button::new(RichText::new(tr("Start rebase")).strong()).fill(if ok { theme::ACCENT() } else { theme::BADGE() }));
                 let b = if ok {
-                    b.on_hover_text("Rewrite the commits by this plan. Uncommitted changes are put aside and back. If it stops (Edit, conflicts), continue or abort from the red badge.")
+                    b.on_hover_text(tr("Rewrite the commits by this plan. Uncommitted changes are put aside and back. If it stops (Edit, conflicts), continue or abort from the red badge."))
                 } else if !p.changed() {
-                    b.on_disabled_hover_text("Nothing to do yet: change an action or the order")
+                    b.on_disabled_hover_text(tr("Nothing to do yet: change an action or the order"))
                 } else {
                     b.on_disabled_hover_text(problem.clone().unwrap_or_else(|| "A message is empty".into()))
                 };
@@ -176,7 +193,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<AppAction>) {
                     actions.push(AppAction::RunGit { label: "Rebase".into(), f: Arc::new(move |r| r.rebase_interactive(&base, &steps)) });
                     actions.push(AppAction::CloseRebase);
                 }
-                if ui.button("Reset").on_hover_text("Back to the original order, every commit picked").clicked() {
+                if ui.button(tr("Reset")).on_hover_text(tr("Back to the original order, every commit picked")).clicked() {
                     let orig = p.orig.clone();
                     p.rows.sort_by_key(|r| orig.iter().position(|id| *id == r.item.id));
                     for r in &mut p.rows {
@@ -195,17 +212,17 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<AppAction>) {
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(format!("{} commits → {kept}", p.rows.len())).small().color(theme::TEXT_DIM()));
-            for (k, word) in [(Kind::Reword, "reworded"), (Kind::Edit, "to edit"), (Kind::Squash, "squashed"), (Kind::Fixup, "fixed up"), (Kind::Drop, "dropped")] {
+            for (k, word) in [(Kind::Reword, "reworded"), (Kind::Edit, tr("to edit")), (Kind::Squash, "squashed"), (Kind::Fixup, tr("fixed up")), (Kind::Drop, "dropped")] {
                 let n = p.rows.iter().filter(|r| r.kind == k).count();
                 if n > 0 {
                     ui.label(RichText::new(format!("· {n} {word}")).small().color(kind_color(k)));
                 }
             }
-            ui.label(RichText::new("· drag to reorder, or Alt+↑/↓; keys P R E S F D set the action").small().color(theme::TEXT_DIM()));
+            ui.label(RichText::new(tr("· drag to reorder, or Alt+↑/↓; keys P R E S F D set the action")).small().color(theme::TEXT_DIM()));
         });
         let pushed = p.rows.iter().filter(|r| r.item.pushed).count();
         if pushed > 0 {
-            ui.label(RichText::new(format!("⚠ {pushed} of these commits are already pushed: after the rebase the branch needs a force push, and others who have it must reset to it.")).small().color(theme::lane(2)));
+            ui.label(RichText::new(tf!("⚠ {pushed} of these commits are already pushed: after the rebase the branch needs a force push, and others who have it must reset to it.", pushed = pushed)).small().color(theme::lane(2)));
         }
         if let Some(e) = &problem {
             ui.label(RichText::new(format!("⚠ {e}")).small().color(theme::ERROR()));
@@ -269,7 +286,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<AppAction>) {
                             let col = kind_color(r.kind);
                             ui.menu_button(RichText::new(format!("{:<6} ▾", kind_name(r.kind))).monospace().color(col), |ui| {
                                 for (k, name, key, help) in KINDS {
-                                    if ui.add(egui::Button::new(name).shortcut_text(key.to_ascii_uppercase().to_string())).on_hover_text(help).clicked() {
+                                    if ui.add(egui::Button::new(name).shortcut_text(key.to_ascii_uppercase().to_string())).on_hover_text(crate::i18n::tr_dyn(help)).clicked() {
                                         kind_change = Some((i, k));
                                         ui.close();
                                     }
@@ -286,10 +303,10 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<AppAction>) {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 ui.label(RichText::new(crate::commit_list::rel_time(margin_core::time_now(), r.item.time)).small().color(theme::TEXT_DIM()));
                                 if r.item.pushed {
-                                    ui.label(RichText::new("pushed").small().color(theme::lane(2))).on_hover_text("On a remote branch already");
+                                    ui.label(RichText::new("pushed").small().color(theme::lane(2))).on_hover_text(tr("On a remote branch already"));
                                 }
                                 if let Some(t) = &target_label {
-                                    ui.label(RichText::new(format!("↓ into {t}")).small().color(theme::lane(3)));
+                                    ui.label(RichText::new(tf!("↓ into {t}", t = t)).small().color(theme::lane(3)));
                                 }
                             });
                         });
@@ -298,7 +315,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, actions: &mut Vec<AppAction>) {
                             ui.horizontal(|ui| {
                                 ui.add_space(22.0);
                                 ui.vertical(|ui| {
-                                    ui.label(RichText::new(if r.kind == Kind::Squash { "Message of the combined commit" } else { "New message" }).small().color(theme::TEXT_DIM()));
+                                    ui.label(RichText::new(if r.kind == Kind::Squash { tr("Message of the combined commit") } else { tr("New message") }).small().color(theme::TEXT_DIM()));
                                     let rows = r.message.lines().count().clamp(2, 12);
                                     let te = ui.add(egui::TextEdit::multiline(&mut r.message).desired_rows(rows).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
                                     if p.focus.as_deref() == Some(r.item.id.as_str()) {

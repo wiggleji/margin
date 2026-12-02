@@ -13,6 +13,7 @@
 //! *Review changes* submits a review (comment / approve / request changes)
 //! with the pending comments.
 
+use crate::i18n::tr;
 use crate::app::{Action, RepoView};
 use crate::diff_view::{DRAFT, DiffEvent, DiffMode, DiffPrefs, DiffView, InlineThread, PENDING};
 use crate::theme;
@@ -194,7 +195,7 @@ impl Review {
                 resolved: false,
                 outdated: false,
                 pr: n,
-                comments: vec![("You".into(), crate::emoji::render(&c.body).into_owned(), "pending".into(), String::new())],
+                comments: vec![(tr("You").into(), crate::emoji::render(&c.body).into_owned(), "pending".into(), String::new())],
             });
         }
         self.diff.set_threads(out);
@@ -280,14 +281,14 @@ fn header(ui: &mut Ui, r: &mut Review, branches: &[String], actions: &mut Vec<Ac
     //   ‹ History  #12 title…  Open                      [Review changes]
     //   [Files changed | Commits | Conversation]  +31 −0  jo wants to merge a into b
     let open = r.detail.as_ref().is_some_and(|d| d.summary.state == "OPEN");
-    let label = if r.pending.is_empty() { "Review changes".to_string() } else { format!("Review changes · {} pending", r.pending.len()) };
+    let label = if r.pending.is_empty() { tr("Review changes").to_string() } else { tf!("Review changes · {n} pending", n = r.pending.len()) };
     // room the button takes on the right
     let font = egui::TextStyle::Button.resolve(ui.style());
     let right_w = if open { ui.fonts_mut(|f| f.layout_no_wrap(label.clone(), font, egui::Color32::WHITE).size().x) + ui.spacing().button_padding.x * 2.0 + 16.0 } else { 0.0 };
     ui.horizontal(|ui| {
         let left_w = (ui.available_width() - right_w).max(120.0);
         ui.allocate_ui_with_layout(egui::vec2(left_w, ui.spacing().interact_size.y), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            if ui.button("‹ History").on_hover_text("Back to the history (Esc)").clicked() || (r.submit.is_none() && ui.input(|i| i.key_pressed(egui::Key::Escape)) && ui.memory(|m| m.focused().is_none())) {
+            if ui.button(tr("‹ History")).on_hover_text(tr("Back to the history (Esc)")).clicked() || (r.submit.is_none() && ui.input(|i| i.key_pressed(egui::Key::Escape)) && ui.memory(|m| m.focused().is_none())) {
                 actions.push(Action::CloseReview);
             }
             ui.add_space(6.0);
@@ -296,10 +297,10 @@ fn header(ui: &mut Ui, r: &mut Review, branches: &[String], actions: &mut Vec<Ac
                     let sz = ui.text_style_height(&egui::TextStyle::Body);
                     ui.add(crate::icons::image(ui.ctx(), crate::icons::Icon::Github, sz, theme::TEXT()));
                     let (state, color) = match (d.summary.state.as_str(), d.summary.draft) {
-                        ("MERGED", _) => ("Merged", theme::lane(3)),
-                        ("CLOSED", _) => ("Closed", theme::ERROR()),
-                        (_, true) => ("Draft", theme::TEXT_DIM()),
-                        _ => ("Open", theme::ADDED()),
+                        ("MERGED", _) => (tr("Merged"), theme::lane(3)),
+                        ("CLOSED", _) => (tr("Closed"), theme::ERROR()),
+                        (_, true) => (tr("Draft"), theme::TEXT_DIM()),
+                        _ => (tr("Open"), theme::ADDED()),
                     };
                     // the title shortens (full on hover); the state stays visible
                     let state_w = ui.fonts_mut(|f| f.layout_no_wrap(state.to_string(), egui::TextStyle::Small.resolve(ui.style()), egui::Color32::WHITE).size().x) + 16.0;
@@ -307,17 +308,17 @@ fn header(ui: &mut Ui, r: &mut Review, branches: &[String], actions: &mut Vec<Ac
                     let full = format!("#{} {}", d.summary.number, d.summary.title);
                     ui.allocate_ui_with_layout(egui::vec2(title_w, ui.spacing().interact_size.y), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         let t = ui.add(egui::Label::new(RichText::new(&full).strong()).truncate().sense(egui::Sense::click()));
-                        if t.on_hover_text(format!("{full}\nOpen on GitHub")).clicked() {
+                        if t.on_hover_text(tf!("{full}\nOpen on GitHub", full = full)).clicked() {
                             actions.push(Action::OpenUrl(d.summary.url.clone()));
                         }
                     });
                     ui.label(RichText::new(state).small().strong().color(color));
                 }
                 (None, Some(n)) => {
-                    ui.label(RichText::new(format!("Pull request #{n}")).strong());
+                    ui.label(RichText::new(tf!("Pull request #{n}", n = n)).strong());
                 }
                 (None, None) => {
-                    ui.label(RichText::new("Compare").strong());
+                    ui.label(RichText::new(tr("Compare")).strong());
                     let base = r.base.clone().unwrap_or_else(|| r.base_ref.clone());
                     ui.menu_button(format!("{} ▾", if base.is_empty() { "base" } else { &base }), |ui| {
                         ui.set_max_height(360.0);
@@ -331,7 +332,7 @@ fn header(ui: &mut Ui, r: &mut Review, branches: &[String], actions: &mut Vec<Ac
                         });
                     })
                     .response
-                    .on_hover_text("Base: the branch the changes go into");
+                    .on_hover_text(tr("Base: the branch the changes go into"));
                     ui.label(RichText::new("←").color(theme::TEXT_DIM()));
                     ui.menu_button(format!("{} ▾", r.head), |ui| {
                         ui.set_max_height(360.0);
@@ -345,7 +346,7 @@ fn header(ui: &mut Ui, r: &mut Review, branches: &[String], actions: &mut Vec<Ac
                         });
                     })
                     .response
-                    .on_hover_text("Compare: the branch with the changes");
+                    .on_hover_text(tr("Compare: the branch with the changes"));
                 }
             }
             if r.loading {
@@ -355,7 +356,7 @@ fn header(ui: &mut Ui, r: &mut Review, branches: &[String], actions: &mut Vec<Ac
         // right: Review changes (always in the same place)
         if open {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if crate::widgets::primary_button(ui, &label).on_hover_text("Comment, approve, or request changes").clicked() {
+                if crate::widgets::primary_button(ui, &label).on_hover_text(tr("Comment, approve, or request changes")).clicked() {
                     r.submit.get_or_insert(Submit { event: ReviewEvent::Comment, body: String::new(), focus: true });
                 }
             });
@@ -365,13 +366,13 @@ fn header(ui: &mut Ui, r: &mut Review, branches: &[String], actions: &mut Vec<Ac
     ui.horizontal(|ui| {
         use crate::widgets::Seg;
         let mut segs = vec![
-            Seg::new(None, format!("Files changed {}", r.diff.files.len())).tip("What these changes do, file by file"),
-            Seg::new(None, format!("Commits {}", r.commits.len())).tip("The commits on the branch"),
+            Seg::new(None, tf!("Files changed {n}", n = r.diff.files.len())).tip(tr("What these changes do, file by file")),
+            Seg::new(None, tf!("Commits {n}", n = r.commits.len())).tip(tr("The commits on the branch")),
         ];
         let tabs = if r.pr.is_some() { vec![Tab::Files, Tab::Commits, Tab::Conversation] } else { vec![Tab::Files, Tab::Commits] };
         if r.pr.is_some() {
             let n = r.detail.as_ref().map_or(0, |d| d.comments.len());
-            segs.push(Seg::new(None, format!("Conversation {n}")).tip("Description, checks, reviews and comments"));
+            segs.push(Seg::new(None, tf!("Conversation {n}", n = n)).tip(tr("Description, checks, reviews and comments")));
         }
         let cur = tabs.iter().position(|t| *t == r.tab);
         if let Some(i) = crate::widgets::segmented(ui, &segs, cur) {
@@ -385,7 +386,7 @@ fn header(ui: &mut Ui, r: &mut Review, branches: &[String], actions: &mut Vec<Ac
             ui.colored_label(theme::ERROR(), e);
         } else if let Some(d) = &r.detail {
             ui.add_space(10.0);
-            let who = format!("{} wants to merge {} into {}", d.author, d.head, d.base);
+            let who = tf!("{author} wants to merge {head} into {base}", author = d.author, head = d.head, base = d.base);
             ui.add(egui::Label::new(RichText::new(&who).color(theme::TEXT_DIM())).truncate()).on_hover_text(who);
         }
     });
@@ -399,7 +400,7 @@ fn files_tab(ui: &mut Ui, r: &mut Review, prefs: &mut DiffPrefs, actions: &mut V
         let done = viewed.iter().filter(|v| **v).count();
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("Viewed {done}/{n}")).small().color(theme::TEXT_DIM()));
+            ui.label(RichText::new(tf!("Viewed {done}/{n}", done = done, n = n)).small().color(theme::TEXT_DIM()));
             ui.add(egui::ProgressBar::new(if n == 0 { 0.0 } else { done as f32 / n as f32 }).desired_height(4.0));
         });
         ui.add_space(4.0);
@@ -442,7 +443,7 @@ fn files_tab(ui: &mut Ui, r: &mut Review, prefs: &mut DiffPrefs, actions: &mut V
     crate::widgets::remember_panel(ui, "review_files", panel.response.rect.width());
     egui::CentralPanel::default().show(ui, |ui| {
         if !r.loading && r.error.is_none() && r.diff.files.is_empty() {
-            ui.weak("No changes: the branch has nothing that the base doesn't have.");
+            ui.weak(tr("No changes: the branch has nothing that the base doesn't have."));
             return;
         }
         let events = r.diff.show(ui, DiffMode::Commit, "review_diff", prefs, None);
@@ -475,7 +476,7 @@ pub(crate) fn entry_block(ui: &mut Ui, id: egui::Id, selected: bool, checkbox: O
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 if let Some(mut v) = checkbox
-                    && ui.checkbox(&mut v, "").on_hover_text("Viewed: fold this file; it comes back if it changes").changed()
+                    && ui.checkbox(&mut v, "").on_hover_text(tr("Viewed: fold this file; it comes back if it changes")).changed()
                 {
                     checked = Some(v);
                 }
@@ -515,7 +516,7 @@ fn commits_tab(ui: &mut Ui, r: &mut Review, prefs: &mut DiffPrefs, actions: &mut
         let now = margin_core::time_now();
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             if r.commits.is_empty() && !r.loading {
-                ui.weak("No commits.");
+                ui.weak(tr("No commits."));
             }
             for c in &r.commits {
                 let sel = r.commit_sel.as_deref() == Some(c.id.as_str());
@@ -532,7 +533,7 @@ fn commits_tab(ui: &mut Ui, r: &mut Review, prefs: &mut DiffPrefs, actions: &mut
     crate::widgets::remember_panel(ui, "review_commits", panel.response.rect.width());
     egui::CentralPanel::default().show(ui, |ui| {
         if r.commit_sel.is_none() {
-            ui.weak("Choose a commit to see its changes.");
+            ui.weak(tr("Choose a commit to see its changes."));
             return;
         }
         let events = r.commit_diff.show(ui, DiffMode::Commit, "review_commit_diff", prefs, None);
@@ -549,18 +550,18 @@ fn commits_tab(ui: &mut Ui, r: &mut Review, prefs: &mut DiffPrefs, actions: &mut
 
 fn conversation_tab(ui: &mut Ui, r: &mut Review, actions: &mut Vec<Action>) {
     let Some(d) = &r.detail else {
-        ui.weak("Loading the pull request…");
+        ui.weak(tr("Loading the pull request…"));
         return;
     };
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         ui.set_max_width(880.0);
         // description
-        ui.label(RichText::new(format!("{} opened this · +{} −{} in {} files", d.author, d.additions, d.deletions, d.changed_files)).color(theme::TEXT_DIM()));
+        ui.label(RichText::new(tf!("{author} opened this · +{added} −{removed} in {files} files", author = d.author, added = d.additions, removed = d.deletions, files = d.changed_files)).color(theme::TEXT_DIM()));
         ui.add_space(6.0);
         egui::Frame::new().fill(theme::BG_DARK()).corner_radius(6.0).inner_margin(10.0).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             if d.body.trim().is_empty() {
-                ui.weak("No description.");
+                ui.weak(tr("No description."));
             } else if let Some(crate::markdown_view::MdAction::Link(u)) = crate::markdown_view::render(ui, &crate::emoji::render(&d.body)) {
                 actions.push(Action::OpenUrl(u));
             }
@@ -568,7 +569,7 @@ fn conversation_tab(ui: &mut Ui, r: &mut Review, actions: &mut Vec<Action>) {
         // checks
         if !d.checks.is_empty() {
             ui.add_space(12.0);
-            ui.label(RichText::new("Checks").strong());
+            ui.label(RichText::new(tr("Checks")).strong());
             for c in &d.checks {
                 ui.horizontal(|ui| {
                     let (mark, color) = match c.state {
@@ -590,7 +591,7 @@ fn conversation_tab(ui: &mut Ui, r: &mut Review, actions: &mut Vec<Action>) {
         }
         // reviews and comments, oldest first like the GitHub page
         ui.add_space(12.0);
-        ui.label(RichText::new("Activity").strong());
+        ui.label(RichText::new(tr("Activity")).strong());
         for c in d.comments.iter().rev() {
             ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
@@ -599,14 +600,14 @@ fn conversation_tab(ui: &mut Ui, r: &mut Review, actions: &mut Vec<Action>) {
                     CommentKind::Comment => "commented".to_string(),
                     CommentKind::Review { state } => match state.as_str() {
                         "APPROVED" => "approved".into(),
-                        "CHANGES_REQUESTED" => "requested changes".into(),
+                        "CHANGES_REQUESTED" => tr("requested changes").into(),
                         _ => "reviewed".into(),
                     },
-                    CommentKind::Thread { path, line, .. } => format!("commented on {path}{}", line.map(|l| format!(":{l}")).unwrap_or_default()),
+                    CommentKind::Thread { path, line, .. } => tf!("commented on {path}{line}", path = path, line = line.map(|l| format!(":{l}")).unwrap_or_default()),
                 };
                 ui.label(RichText::new(what).color(theme::TEXT_DIM()));
                 ui.label(RichText::new(c.created_at.chars().take(10).collect::<String>()).small().color(theme::TEXT_DIM()));
-                if !c.url.is_empty() && ui.link(RichText::new("↗").small()).on_hover_text("Open on GitHub").clicked() {
+                if !c.url.is_empty() && ui.link(RichText::new("↗").small()).on_hover_text(tr("Open on GitHub")).clicked() {
                     actions.push(Action::OpenUrl(c.url.clone()));
                 }
             });
@@ -629,9 +630,9 @@ fn submit_form(ctx: &egui::Context, r: &mut Review, actions: &mut Vec<Action>) {
     let mut send = false;
     egui::Modal::new(egui::Id::unique("review_submit")).show(ctx, |ui| {
         ui.set_width(460.0);
-        ui.label(RichText::new("Review changes").strong());
+        ui.label(RichText::new(tr("Review changes")).strong());
         ui.add_space(6.0);
-        let te = egui::TextEdit::multiline(&mut s.body).hint_text("Leave a comment (Markdown, @ to mention)").desired_rows(5).desired_width(f32::INFINITY);
+        let te = egui::TextEdit::multiline(&mut s.body).hint_text(tr("Leave a comment (Markdown, @ to mention)")).desired_rows(5).desired_width(f32::INFINITY);
         let (out, lookup) = crate::mention::show(ui, egui::Id::unique("review_submit_body"), te);
         if let Some(q) = lookup {
             actions.push(Action::FetchMentions(q));
@@ -641,27 +642,27 @@ fn submit_form(ctx: &egui::Context, r: &mut Review, actions: &mut Vec<Action>) {
             summary.request_focus();
         }
         ui.add_space(6.0);
-        ui.radio_value(&mut s.event, ReviewEvent::Comment, "Comment").on_hover_text("Feedback without approving");
-        ui.radio_value(&mut s.event, ReviewEvent::Approve, "Approve").on_hover_text("Ready to merge");
-        ui.radio_value(&mut s.event, ReviewEvent::RequestChanges, "Request changes").on_hover_text("Must be addressed before merging");
+        ui.radio_value(&mut s.event, ReviewEvent::Comment, tr("Comment")).on_hover_text(tr("Feedback without approving"));
+        ui.radio_value(&mut s.event, ReviewEvent::Approve, tr("Approve")).on_hover_text(tr("Ready to merge"));
+        ui.radio_value(&mut s.event, ReviewEvent::RequestChanges, tr("Request changes")).on_hover_text(tr("Must be addressed before merging"));
         ui.add_space(4.0);
         let n = r.pending.len();
         if n > 0 {
-            ui.label(RichText::new(format!("{n} line comment{} will be sent with it.", if n == 1 { "" } else { "s" })).color(theme::TEXT_DIM()));
+            ui.label(RichText::new(tfn!(n, "{n} line comment will be sent with it.", "{n} line comments will be sent with it.")).color(theme::TEXT_DIM()));
         }
         // GitHub needs a summary to request changes, and something to comment
         let missing = match s.event {
-            ReviewEvent::RequestChanges => s.body.trim().is_empty().then_some("Say what needs to change."),
-            ReviewEvent::Comment => (s.body.trim().is_empty() && n == 0).then_some("Write a comment, or comment on lines first."),
+            ReviewEvent::RequestChanges => s.body.trim().is_empty().then_some(tr("Say what needs to change.")),
+            ReviewEvent::Comment => (s.body.trim().is_empty() && n == 0).then_some(tr("Write a comment, or comment on lines first.")),
             ReviewEvent::Approve => None,
         };
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             let ready = missing.is_none() && !r.submitting;
-            if ui.add_enabled(ready, egui::Button::new(if r.submitting { "Submitting…" } else { "Submit review" })).clicked() {
+            if ui.add_enabled(ready, egui::Button::new(if r.submitting { tr("Submitting…") } else { tr("Submit review") })).clicked() {
                 send = true;
             }
-            if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            if ui.button(tr("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 close = true;
             }
             if let Some(m) = missing {
@@ -697,8 +698,8 @@ pub fn load(
     let mut detail = None;
     let (base_ref, head_ref) = match pr {
         Some(n) => {
-            let gh = gh.ok_or_else(|| margin_core::Error("GitHub isn't connected (Settings → Accounts)".into()))?;
-            let d = gh.pr_by_number(n)?.ok_or_else(|| margin_core::Error(format!("pull request #{n} wasn't found")))?;
+            let gh = gh.ok_or_else(|| margin_core::Error(tr("GitHub isn't connected (Settings → Accounts)").into()))?;
+            let d = gh.pr_by_number(n)?.ok_or_else(|| margin_core::Error(tf!("pull request #{n} wasn't found", n = n)))?;
             let remote = github_remote(repo);
             repo.fetch_pr(&remote, n)?;
             // the base as it is on GitHub (a stale local copy would show others' merged work)
@@ -710,7 +711,7 @@ pub fn load(
             (base_ref, format!("refs/margin/pr/{n}"))
         }
         None => {
-            let base = base.or_else(|| repo.default_base()).ok_or_else(|| margin_core::Error("choose a base branch to compare with".into()))?;
+            let base = base.or_else(|| repo.default_base()).ok_or_else(|| margin_core::Error(tr("choose a base branch to compare with").into()))?;
             (base, head)
         }
     };

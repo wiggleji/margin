@@ -25,7 +25,9 @@ enum Field {
 }
 
 /// Filters for the search box's hint / tooltip.
-pub const HELP: &str = "Filters (combine freely):\n  commit:<sha>    author:<name or email>\n  title:<words>   branch:<name>   tag:<name>\n  task:<KEY-123>   note:<note title>\n  code:<text>     commits that added or removed a line with it (exact case)\n  after:<date>    before:<date>   (2026-11-01, 2026-11, 7d, 2w, 3m, today, yesterday)\nUse quotes for spaces: title:\"merge pull\"";
+pub fn help() -> &'static str {
+    crate::i18n::tr("Filters (combine freely):\n  commit:<sha>    author:<name or email>\n  title:<words>   branch:<name>   tag:<name>\n  task:<KEY-123>   note:<note title>\n  code:<text>     commits that added or removed a line with it (exact case)\n  after:<date>    before:<date>   (2026-11-01, 2026-11, 7d, 2w, 3m, today, yesterday)\nUse quotes for spaces: title:\"merge pull\"")
+}
 
 #[derive(Debug, PartialEq)]
 pub struct Query {
@@ -145,6 +147,25 @@ pub struct Data {
     pub notes: Vec<String>,
 }
 
+/// The key descriptions, shown with `tr_dyn`, for the translation test.
+#[cfg(test)]
+#[allow(dead_code)]
+fn key_texts() -> Vec<String> {
+    use crate::i18n::tr_dyn;
+    vec![
+        tr_dyn("name or email"),
+        tr_dyn("words in the commit title"),
+        tr_dyn("start of the SHA"),
+        tr_dyn("branch name"),
+        tr_dyn("tag name"),
+        tr_dyn("task key, e.g. PROJ-123"),
+        tr_dyn("note title"),
+        tr_dyn("text in added or removed lines"),
+        tr_dyn("date: 2026-11-01, 7d, today"),
+        tr_dyn("date: 2026-11-15, yesterday"),
+    ]
+}
+
 const KEYS: &[(&str, &str)] = &[
     ("author:", "name or email"),
     ("title:", "words in the commit title"),
@@ -180,7 +201,7 @@ pub fn suggest(input: &str, d: &Data) -> Option<(usize, Vec<Suggestion>)> {
             let w = word.to_lowercase();
             KEYS.iter()
                 .filter(|(k, _)| k.starts_with(&w))
-                .map(|(k, det)| Suggestion { label: k.to_string(), detail: det.to_string(), insert: k.to_string() })
+                .map(|(k, det)| Suggestion { label: k.to_string(), detail: crate::i18n::tr_dyn(det), insert: k.to_string() })
                 .collect()
         }
         Some((key, value)) => {

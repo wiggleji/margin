@@ -13,6 +13,9 @@ path = "src/main.rs"
 [dependencies]
 margin-core.workspace = true
 pulldown-cmark.workspace = true
+serde_json.workspace = true
+# The system's language (Settings → Appearance → Language: System).
+sys-locale = "0.3"
 # glow (OpenGL) instead of wgpu: much smaller binary, faster cold start.
 # No `persistence`/ron, no `links`/webbrowser (we open URLs via `open`).
 eframe = { version = "0.37", default-features = false, features = [

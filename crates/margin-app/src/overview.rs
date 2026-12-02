@@ -4,6 +4,7 @@
 //! need attention (CI failed, a conflict, behind with local changes) are
 //! marked and sorted first. Click a row to go to that tab.
 
+use crate::i18n::tr;
 use crate::app::Action;
 use crate::theme;
 use eframe::egui::{self, Align2, Color32, FontId, Rect, Sense, Stroke, Ui, pos2, vec2};
@@ -94,10 +95,10 @@ impl Filter {
 fn ago(t: std::time::Instant) -> String {
     let s = t.elapsed().as_secs();
     match s {
-        0..60 => "just now".into(),
-        60..3600 => format!("{}m ago", s / 60),
-        3600..86400 => format!("{}h ago", s / 3600),
-        _ => format!("{}d ago", s / 86400),
+        0..60 => tr("just now").into(),
+        60..3600 => tf!("{n}m ago", n = s / 60),
+        3600..86400 => tf!("{n}h ago", n = s / 3600),
+        _ => tf!("{n}d ago", n = s / 86400),
     }
 }
 
@@ -109,17 +110,17 @@ pub fn show(ui: &mut Ui, st: &mut State, rows: &[Row], actions: &mut Vec<Action>
     // ---- header: title, filters with counts, Fetch all
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
-        ui.label(egui::RichText::new("All repositories").strong().size(16.0));
+        ui.label(egui::RichText::new(tr("All repositories")).strong().size(16.0));
         ui.add_space(10.0);
         use crate::widgets::{Seg, segmented};
         let count = |f: Filter| rows.iter().filter(|r| f.keeps(r)).count();
-        let filters = [(Filter::All, "All"), (Filter::Attention, "Needs attention"), (Filter::Changes, "Changes"), (Filter::Behind, "Behind"), (Filter::OpenPr, "Open PR")];
+        let filters = [(Filter::All, tr("All")), (Filter::Attention, tr("Needs attention")), (Filter::Changes, tr("Changes")), (Filter::Behind, tr("Behind")), (Filter::OpenPr, tr("Open PR"))];
         let segs: Vec<Seg> = filters.iter().map(|(f, l)| Seg::new(None, format!("{l} {}", count(*f)))).collect();
         if let Some(i) = segmented(ui, &segs, filters.iter().position(|(f, _)| *f == st.filter)) {
             st.filter = filters[i].0;
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button("Fetch all").on_hover_text("Fetch every open repository (with prune), in the background").clicked() {
+            if ui.button(tr("Fetch all")).on_hover_text(tr("Fetch every open repository (with prune), in the background")).clicked() {
                 actions.push(Action::OverviewFetch(None));
             }
         });
@@ -147,14 +148,14 @@ pub fn show(ui: &mut Ui, st: &mut State, rows: &[Row], actions: &mut Vec<Action>
     const BUTTONS: f32 = 150.0;
     let span = (w - 20.0 - BUTTONS).max(200.0);
     let cols: [(f32, &str, Option<Sort>); 8] = [
-        (0.0, "Repository", Some(Sort::Name)),
-        (0.17, "Branch", None),
-        (0.37, "Branches", Some(Sort::Branches)),
-        (0.45, "Worktrees", Some(Sort::Worktrees)),
-        (0.54, "Working tree", Some(Sort::Changes)),
-        (0.68, "Pull request", None),
+        (0.0, tr("Repository"), Some(Sort::Name)),
+        (0.17, tr("Branch"), None),
+        (0.37, tr("Branches"), Some(Sort::Branches)),
+        (0.45, tr("Worktrees"), Some(Sort::Worktrees)),
+        (0.54, tr("Working tree"), Some(Sort::Changes)),
+        (0.68, tr("Pull request"), None),
         (0.82, "CI", None),
-        (0.94, "Fetched", Some(Sort::Fetched)),
+        (0.94, tr("Fetched"), Some(Sort::Fetched)),
     ];
 
     if !narrow {
@@ -167,7 +168,7 @@ pub fn show(ui: &mut Ui, st: &mut State, rows: &[Row], actions: &mut Vec<Action>
             let color = if on { theme::ACCENT() } else { theme::TEXT_DIM() };
             ui.painter().text(pos2(x, hr.center().y), Align2::LEFT_CENTER, text, small.clone(), color);
             if let Some(s) = sort {
-                let resp = ui.interact(r, egui::Id::unique(("ov-sort", i)), Sense::click()).on_hover_text("Sort by this (again: needs attention first)");
+                let resp = ui.interact(r, egui::Id::unique(("ov-sort", i)), Sense::click()).on_hover_text(tr("Sort by this (again: needs attention first)"));
                 if resp.clicked() {
                     st.sort = if st.sort == *s { Sort::Attention } else { *s };
                 }
@@ -180,7 +181,7 @@ pub fn show(ui: &mut Ui, st: &mut State, rows: &[Row], actions: &mut Vec<Action>
         ui.spacing_mut().item_spacing.y = 0.0;
         if shown.is_empty() {
             ui.add_space(16.0);
-            ui.weak(if rows.is_empty() { "No repositories open." } else { "Nothing here: every repository in this list is clean and up to date." });
+            ui.weak(if rows.is_empty() { tr("No repositories open.") } else { tr("Nothing here: every repository in this list is clean and up to date.") });
         }
         let h = if narrow { row_h + 6.0 } else { row_h };
         for (k, r) in shown.iter().enumerate() {
@@ -213,9 +214,9 @@ pub fn show(ui: &mut Ui, st: &mut State, rows: &[Row], actions: &mut Vec<Action>
             let (dim, text) = (theme::TEXT_DIM(), theme::TEXT());
             // pieces of each cell
             let branch: Vec<(String, FontId, Color32)> = {
-                let mut v = vec![(r.branch.clone().unwrap_or_else(|| format!("detached at {}", &r.head[..8.min(r.head.len())])), mono.clone(), text)];
+                let mut v = vec![(r.branch.clone().unwrap_or_else(|| tf!("detached at {sha}", sha = &r.head[..8.min(r.head.len())])), mono.clone(), text)];
                 if !r.upstream && r.branch.is_some() {
-                    v.push(("  no upstream".into(), small.clone(), dim));
+                    v.push((tr("  no upstream").into(), small.clone(), dim));
                 }
                 if r.ahead > 0 {
                     v.push((format!("  ↑{}", r.ahead), small.clone(), theme::lane(1)));
@@ -228,16 +229,16 @@ pub fn show(ui: &mut Ui, st: &mut State, rows: &[Row], actions: &mut Vec<Action>
             let tree: Vec<(String, FontId, Color32)> = {
                 let mut v = vec![];
                 if r.conflicts > 0 {
-                    v.push((format!("{} conflict{}", r.conflicts, if r.conflicts == 1 { "" } else { "s" }), small.clone(), theme::ERROR()));
+                    v.push((tfn!(r.conflicts, "{n} conflict", "{n} conflicts"), small.clone(), theme::ERROR()));
                 }
                 if r.staged > 0 {
-                    v.push((format!("{} staged", r.staged), small.clone(), text));
+                    v.push((tf!("{n} staged", n = r.staged), small.clone(), text));
                 }
                 if r.changed > 0 {
-                    v.push((format!("{} changed", r.changed), small.clone(), text));
+                    v.push((tf!("{n} changed", n = r.changed), small.clone(), text));
                 }
                 if v.is_empty() {
-                    v.push(((if r.busy { "…" } else { "clean" }).into(), small.clone(), dim));
+                    v.push(((if r.busy { "…" } else { tr("clean") }).into(), small.clone(), dim));
                 }
                 let mut out = vec![];
                 for (i, x) in v.into_iter().enumerate() {
@@ -312,9 +313,9 @@ pub fn show(ui: &mut Ui, st: &mut State, rows: &[Row], actions: &mut Vec<Action>
             let mut on_button = false;
             if hovered || ui.rect_contains_pointer(rect) {
                 let mut bx = rect.right() - 8.0;
-                let mut buttons = vec![("Fetch".to_string(), Action::OverviewFetch(Some(r.workdir.clone())))];
+                let mut buttons = vec![(tr("Fetch").to_string(), Action::OverviewFetch(Some(r.workdir.clone())))];
                 if r.behind > 0 && r.branch.is_some() {
-                    buttons.insert(0, (format!("Pull ↓{}", r.behind), Action::OverviewPull(r.workdir.clone())));
+                    buttons.insert(0, (tf!("Pull ↓{n}", n = r.behind), Action::OverviewPull(r.workdir.clone())));
                 }
                 for (label, a) in buttons.into_iter().rev() {
                     let tw = ui.fonts_mut(|f| f.layout_no_wrap(label.clone(), small.clone(), Color32::WHITE).size().x) + 16.0;
@@ -336,12 +337,12 @@ pub fn show(ui: &mut Ui, st: &mut State, rows: &[Row], actions: &mut Vec<Action>
             let resp = if r.attention() {
                 let why = [
                     r.ci_failed().then_some("CI failed"),
-                    (r.conflicts > 0).then_some("merge conflict"),
-                    (r.behind > 0 && r.staged + r.changed > 0).then_some("behind its upstream with local changes"),
+                    (r.conflicts > 0).then_some(tr("merge conflict")),
+                    (r.behind > 0 && r.staged + r.changed > 0).then_some(tr("behind its upstream with local changes")),
                 ];
-                resp.on_hover_text(format!("Needs attention: {}\nClick to open", why.into_iter().flatten().collect::<Vec<_>>().join(", ")))
+                resp.on_hover_text(tf!("Needs attention: {why}\nClick to open", why = why.into_iter().flatten().collect::<Vec<_>>().join(", ")))
             } else {
-                resp.on_hover_text("Click to open")
+                resp.on_hover_text(tr("Click to open"))
             };
             if resp.clicked() && !on_button {
                 actions.push(Action::SwitchTab(r.tab));
@@ -350,7 +351,7 @@ pub fn show(ui: &mut Ui, st: &mut State, rows: &[Row], actions: &mut Vec<Action>
         }
         ui.add_space(8.0);
         let n = rows.iter().filter(|r| r.attention()).count();
-        ui.label(egui::RichText::new(format!("{} open repositor{} · {n} need{} attention · Esc or a row to go back", rows.len(), if rows.len() == 1 { "y" } else { "ies" }, if n == 1 { "s" } else { "" })).small().color(theme::TEXT_DIM()));
+        ui.label(egui::RichText::new(format!("{} · {}", tfn!(rows.len(), "{n} open repository", "{n} open repositories"), tfn!(n, "{n} needs attention · Esc or a row to go back", "{n} need attention · Esc or a row to go back"))).small().color(theme::TEXT_DIM()));
     });
 }
 

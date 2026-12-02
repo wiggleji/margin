@@ -4,6 +4,7 @@
 //! last changed it. A block in the blame opens its commit in Commits, or
 //! blames the file as it was just before that change.
 
+use crate::i18n::tr;
 use crate::app::{Action, RepoView};
 use crate::diff_view::{DiffMode, DiffPrefs, DiffView};
 use crate::theme;
@@ -69,7 +70,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, prefs: &mut DiffPrefs, actions: &mut
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             let typing = ui.memory(|m| m.focused().is_some());
-            if ui.button("‹ History").on_hover_text("Back to the history (Esc)").clicked() || (!typing && ui.input(|i| i.key_pressed(egui::Key::Escape))) {
+            if ui.button(tr("‹ History")).on_hover_text(tr("Back to the history (Esc)")).clicked() || (!typing && ui.input(|i| i.key_pressed(egui::Key::Escape))) {
                 actions.push(Action::CloseFileView);
             }
             ui.add_space(6.0);
@@ -85,7 +86,7 @@ pub fn show(ui: &mut Ui, rv: &mut RepoView, prefs: &mut DiffPrefs, actions: &mut
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 use crate::widgets::{Seg, segmented};
-                let segs = [Seg::new(None, "Commits").tip("The commits that changed this file"), Seg::new(None, "Blame").tip("Who last changed each line")];
+                let segs = [Seg::new(None, tr("Commits")).tip(tr("The commits that changed this file")), Seg::new(None, tr("Blame")).tip(tr("Who last changed each line"))];
                 if let Some(i) = segmented(ui, &segs, Some((f.tab == Tab::Blame) as usize)) {
                     f.tab = if i == 1 { Tab::Blame } else { Tab::History };
                 }
@@ -108,7 +109,7 @@ fn history(ui: &mut Ui, f: &mut FileView, prefs: &mut DiffPrefs, actions: &mut V
             None => {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.weak("Reading the history…");
+                    ui.weak(tr("Reading the history…"));
                 });
                 return;
             }
@@ -119,11 +120,11 @@ fn history(ui: &mut Ui, f: &mut FileView, prefs: &mut DiffPrefs, actions: &mut V
             Some(Ok(c)) => c,
         };
         if commits.is_empty() {
-            ui.weak("No commits changed this file.");
+            ui.weak(tr("No commits changed this file."));
             return;
         }
         if commits.len() >= margin_core::file_history::MAX_FILE_COMMITS {
-            ui.label(RichText::new(format!("The newest {} commits.", margin_core::file_history::MAX_FILE_COMMITS)).small().color(theme::TEXT_DIM()));
+            ui.label(RichText::new(tf!("The newest {n} commits.", n = margin_core::file_history::MAX_FILE_COMMITS)).small().color(theme::TEXT_DIM()));
         }
         let mut pick = None;
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -142,7 +143,7 @@ fn history(ui: &mut Ui, f: &mut FileView, prefs: &mut DiffPrefs, actions: &mut V
                     let meta = format!("{} · {} · {}", &c.id[..8.min(c.id.len())], c.author, crate::commit_list::rel_time(now, c.time));
                     ui.add(egui::Label::new(RichText::new(meta).small().color(theme::TEXT_DIM())).truncate());
                     if let Some(old) = &c.old_path {
-                        ui.add(egui::Label::new(RichText::new(format!("renamed from {old}")).small().color(theme::lane(0))).truncate());
+                        ui.add(egui::Label::new(RichText::new(tf!("renamed from {old}", old = old)).small().color(theme::lane(0))).truncate());
                     }
                 });
                 if block.clicked() {
@@ -157,7 +158,7 @@ fn history(ui: &mut Ui, f: &mut FileView, prefs: &mut DiffPrefs, actions: &mut V
     crate::widgets::remember_panel(ui, "file_commits", panel.response.rect.width());
     egui::CentralPanel::default().show(ui, |ui| {
         if f.sel.is_none() {
-            ui.weak("Choose a commit to see what it changed in this file.");
+            ui.weak(tr("Choose a commit to see what it changed in this file."));
             return;
         }
         let events = f.diff.show(ui, DiffMode::Commit, "file_commit_diff", prefs, None);
@@ -181,8 +182,8 @@ fn blame(ui: &mut Ui, f: &mut FileView, actions: &mut Vec<Action>) {
         if f.blame_rev != "HEAD" {
             ui.horizontal(|ui| {
                 let short = f.blame_rev.trim_end_matches('^');
-                ui.label(RichText::new(format!("As it was just before {}", &short[..8.min(short.len())])).color(theme::TEXT_DIM()));
-                if ui.small_button("Back to the latest").clicked() {
+                ui.label(RichText::new(tf!("As it was just before {sha}", sha = &short[..8.min(short.len())])).color(theme::TEXT_DIM()));
+                if ui.small_button(tr("Back to the latest")).clicked() {
                     actions.push(Action::FileViewBlameAt { rev: "HEAD".into(), path: f.path.clone() });
                 }
             });
@@ -192,7 +193,7 @@ fn blame(ui: &mut Ui, f: &mut FileView, actions: &mut Vec<Action>) {
             None => {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.weak("Reading who changed each line…");
+                    ui.weak(tr("Reading who changed each line…"));
                 });
                 return;
             }
@@ -204,7 +205,7 @@ fn blame(ui: &mut Ui, f: &mut FileView, actions: &mut Vec<Action>) {
         };
         let b = &sb.blame;
         if b.lines.is_empty() {
-            ui.weak("The file is empty here.");
+            ui.weak(tr("The file is empty here."));
             return;
         }
         let font = FontId::monospace(ui.style().text_styles[&egui::TextStyle::Monospace].size);
@@ -246,7 +247,7 @@ fn blame(ui: &mut Ui, f: &mut FileView, actions: &mut Vec<Action>) {
                     if i > 0 {
                         p.hline(rect.x_range(), rect.top(), egui::Stroke::new(1.0, theme::BG_DARK()));
                     }
-                    let who = if c.uncommitted { "Not committed yet".to_string() } else { c.author.clone() };
+                    let who = if c.uncommitted { tr("Not committed yet").to_string() } else { c.author.clone() };
                     let id = if c.uncommitted { "        ".to_string() } else { c.id[..8].to_string() };
                     p.text(pos2(gr.left() + 10.0, rect.center().y), Align2::LEFT_CENTER, &id, font.clone(), theme::TEXT_DIM());
                     let x = gr.left() + 10.0 + char_w * 9.0;
@@ -259,22 +260,22 @@ fn blame(ui: &mut Ui, f: &mut FileView, actions: &mut Vec<Action>) {
                     p.text(pos2(gr.right() - 8.0, rect.center().y), Align2::RIGHT_CENTER, age, small.clone(), theme::TEXT_DIM());
                 }
                 if !c.uncommitted {
-                    let resp = resp.on_hover_text(format!("{}\n{} · {}\n{}\n\nClick: see what this commit changed", &c.id[..12], c.author, margin_core::format_local(c.time), c.summary));
+                    let resp = resp.on_hover_text(format!("{}\n{} · {}\n{}\n\n{}", &c.id[..12], c.author, margin_core::format_local(c.time), c.summary, tr("Click: see what this commit changed")));
                     if resp.clicked() {
                         open = Some(c.id.clone());
                     }
                     let id = c.id.clone();
                     let cpath = c.path.clone();
                     resp.context_menu(|ui| {
-                        if ui.button("See what this commit changed").clicked() {
+                        if ui.button(tr("See what this commit changed")).clicked() {
                             open = Some(id.clone());
                             ui.close();
                         }
-                        if ui.button("Blame before this change").on_hover_text("The file as it was just before this commit, and who changed each line then").clicked() {
+                        if ui.button(tr("Blame before this change")).on_hover_text(tr("The file as it was just before this commit, and who changed each line then")).clicked() {
                             before = Some((format!("{id}^"), cpath.clone()));
                             ui.close();
                         }
-                        if ui.button("Copy commit SHA").clicked() {
+                        if ui.button(tr("Copy commit SHA")).clicked() {
                             ui.ctx().copy_text(id.clone());
                             ui.close();
                         }

@@ -16,6 +16,14 @@ pub const REVEAL_LABEL: &str = if cfg!(target_os = "macos") {
 };
 
 /// Show `path` in Finder / File Explorer / the file manager.
+/// The three labels above, shown with `tr_dyn`, for the translation test.
+#[cfg(test)]
+#[allow(dead_code)]
+fn reveal_texts() -> [String; 3] {
+    use crate::i18n::tr_dyn;
+    [tr_dyn("Reveal in Finder"), tr_dyn("Show in Explorer"), tr_dyn("Show in file manager")]
+}
+
 pub fn reveal(path: &Path) -> io::Result<()> {
     let program = if cfg!(target_os = "macos") {
         "/usr/bin/open"
