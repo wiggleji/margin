@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Margin, a git client with notes in the margin</title>
+<meta name="description" content="A light, fast git client for macOS, Windows and Linux, with Markdown notes on commits, branches and tasks that AI agents can read and write.">
+<link rel="icon" href="img/icon.png">
+<link rel="apple-touch-icon" href="img/icon.png">
+<link rel="canonical" href="https://margin.scooop.cc/">
+<meta property="og:title" content="Margin, a git client with notes in the margin">
+<meta property="og:description" content="A light, fast git client for macOS, Windows and Linux, with Markdown notes on commits, branches and tasks that AI agents can read and write.">
+<meta property="og:url" content="https://margin.scooop.cc/">
+<meta property="og:image" content="https://margin.scooop.cc/img/og.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday product site for developers, calm and exact
+   IDEA a notebook page: the red margin rule from the icon runs down the whole page, and each section hangs off it like a commit on a history line
+   PICTURE the real app, large, in a window frame, under the title
+   COLOUR paper #f7f3ea, ink #23262c, margin red #d6553f; night is the app's own #1c1f24
+   TYPE Inter Tight 700 + Inter, JetBrains Mono for commands
+   LAYOUT laptop: title left, pitch and downloads right, app full width below; phone: title, app, buttons */
+:root{color-scheme:light dark;--bg:light-dark(#f7f3ea,#1c1f24);--ink:light-dark(#23262c,#ece7dc);--mute:light-dark(#5b5e66,#a4a7ae);--red:light-dark(#d6553f,#ee6a52);--rule:light-dark(#e3dac7,#30343b);--card:light-dark(#fffdf8,#23272d);--code:light-dark(#20242a,#15171b);--codeink:#e6e1d6;--shadow:light-dark(#0000000f,#00000066)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+img{max-width:100%}
+[hidden]{display:none!important}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,3.8vw,46px);font-weight:700}
+h2{font-size:clamp(24px,2.5vw,30px);font-weight:700}
+h3{font-size:16px;font-weight:600;letter-spacing:-.01em}
+p{margin:0}
+code,pre{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:14px}
+.band{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1120px;margin:0 auto;position:relative;padding-left:56px}
+.wrap::before{content:"";position:absolute;left:19px;top:-1px;bottom:-1px;width:3px;background:var(--red);border-radius:2px}
+.node{position:relative}
+.node::before{content:"";position:absolute;left:-42px;top:.18em;width:17px;height:17px;border-radius:50%;background:var(--red);box-shadow:0 0 0 5px var(--bg)}
+nav .wrap{display:flex;align-items:center;gap:20px;padding-block:14px 0}
+nav .wrap::before{display:none}
+header>.wrap::before{top:var(--lt,44px)}
+.brand{display:flex;align-items:center;gap:10px;font:700 20px/1 "Inter Tight",sans-serif;letter-spacing:-.01em;text-decoration:none;margin-left:-49px}
+.brand img{width:36px;height:36px;display:block}
+.dl{border:1px solid var(--rule);background:var(--card);border-radius:14px;padding:20px;display:grid;gap:14px;box-shadow:0 1px 2px var(--shadow)}
+.dl .hd{display:flex;align-items:center;gap:14px}
+.dl .hd img{width:60px;height:60px;display:block}
+.dl .hd b{display:block;font:700 24px/1.1 "Inter Tight",sans-serif;letter-spacing:-.02em}
+.dl .hd span{color:var(--mute);font-size:14px}
+.dl .btn.main{justify-content:center;width:100%}
+.dl .small{margin:0}
+.links{display:flex;gap:22px;margin-left:auto;flex-wrap:wrap;align-items:center}
+.links a{text-decoration:none;color:var(--mute);font-weight:500}
+.links a:hover{color:var(--ink)}
+.gh{border:1px solid var(--rule);background:var(--card);padding:7px 14px;border-radius:8px;color:var(--ink)!important}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:28px 48px;align-items:center;padding-block:36px}
+.hero h1{max-width:13ch;margin-top:4px}
+.pitch{color:var(--mute);font-size:17px;max-width:44ch;margin-top:18px}
+.pitch b{color:var(--ink);font-weight:600}
+.cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:10px;font-weight:600;text-decoration:none;border:1px solid var(--rule);background:var(--card);min-height:44px}
+.btn.main{background:var(--red);border-color:var(--red);color:#fff}
+.btn:hover{filter:brightness(1.06)}
+.small{font-size:14px;color:var(--mute);margin-top:12px}
+.shot{border-radius:12px;overflow:hidden;background:#1c1f24;box-shadow:0 0 0 1px #0000001f,0 24px 60px -24px #0000006b;margin:0}
+.shot .bar{display:flex;gap:7px;padding:10px 12px;background:#15171b}
+.shot .bar i{width:11px;height:11px;border-radius:50%;background:#3a3e46}
+.shot img{display:block;width:100%;height:auto}
+.cap{font-size:14px;color:var(--mute);margin-top:12px}
+section>.wrap{padding-block:clamp(32px,4.5vw,60px)}
+header>.wrap{padding-bottom:8px}
+.feat{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:24px 48px;align-items:start}
+.feat .txt{position:sticky;top:24px}
+.feat p,.lede{color:var(--mute);margin-top:14px;max-width:52ch}
+.feat ul{margin:18px 0 0;padding:0;list-style:none;display:grid;gap:10px}
+.feat li{padding-left:18px;position:relative}
+.feat li::before{content:"";position:absolute;left:0;top:.65em;width:8px;height:2px;background:var(--red)}
+kbd{font:500 13px "JetBrains Mono",monospace;border:1px solid var(--rule);background:var(--card);border-radius:5px;padding:1px 6px;white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);border-radius:12px;overflow:hidden;margin-top:32px}
+.grid div{background:var(--card);padding:20px}
+.grid p{color:var(--mute);font-size:15px;margin-top:6px}
+.agents{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:32px 56px;align-items:start}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.tools code{font-size:13px;border:1px solid var(--rule);background:var(--card);border-radius:6px;padding:3px 8px}
+.term{background:var(--code);color:var(--codeink);border-radius:12px;padding:20px 22px;overflow-x:auto;line-height:1.6;margin:0}
+.term .k{color:#f3a08f}.term .s{color:#c8d59a}.term .c{color:#8b9099}
+.chat{margin-top:16px;border:1px solid var(--rule);background:var(--card);border-radius:12px;padding:16px 18px;display:grid;gap:10px;font-size:15px}
+.chat .who{font-weight:600;margin-right:6px}
+.chat .tool{font:13px "JetBrains Mono",monospace;color:var(--mute)}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:28px}
+.figs b{display:block;font:700 clamp(32px,3.6vw,44px)/1 "Inter Tight",sans-serif;letter-spacing:-.03em}
+.figs span{color:var(--mute)}
+.os{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:28px}
+.inst{display:grid;gap:8px}
+.row{display:grid;grid-template-columns:4.6em minmax(0,1fr);align-items:center;gap:10px}
+.row>span{font-weight:600;font-size:14px}
+.row.you>span{color:var(--red)}
+.row .cmd{padding:6px 6px 6px 12px}
+.card{border:1px solid var(--rule);background:var(--card);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px}
+.card.you{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
+.card .you-tag{font-size:13px;color:var(--red);font-weight:600}
+.card[data-you="0"] .you-tag{display:none}
+.cmd{display:flex;align-items:center;gap:8px;background:var(--code);color:var(--codeink);border-radius:8px;padding:10px 10px 10px 14px}
+.cmd code{flex:1;white-space:normal;overflow-wrap:break-word;font-size:13px}
+.copy{border:0;background:#ffffff1a;color:var(--codeink);border-radius:6px;padding:6px 10px;font:500 13px Inter,sans-serif;cursor:pointer;min-height:32px}
+.copy:hover{background:#ffffff2e}
+.card p{color:var(--mute);font-size:15px}
+.card a{font-weight:600}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center;padding-block:36px 48px;color:var(--mute);font-size:15px}
+footer .wrap::before{bottom:auto;height:40px;background:linear-gradient(var(--red),transparent)}
+footer a{color:var(--ink)}
+@media(max-width:980px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:860px){.hero,.feat,.agents{grid-template-columns:minmax(0,1fr)}.feat .txt{position:static}.hero{align-items:start}}
+@media(max-width:700px){.wrap{padding-left:30px}.wrap::before{left:6px;width:2px}.node::before{left:-30px;width:15px;height:15px;top:.3em;box-shadow:0 0 0 4px var(--bg)}.brand{margin-left:-34px;font-size:18px}.brand img{width:30px;height:30px}header>.wrap::before{top:50px}.dl{padding:16px}.row{grid-template-columns:minmax(0,1fr);gap:4px}.row>span{font-size:13px}.dl .hd img{width:52px;height:52px}.links a:not(.gh){display:none}.figs{grid-template-columns:minmax(0,1fr)}.figs{gap:16px}}
+@media(max-width:520px){.grid{grid-template-columns:minmax(0,1fr)}.shot .bar{display:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<nav class="band"><div class="wrap">
+  <div class="links">
+    <a href="#features">Features</a>
+    <a href="#agents">Agents</a>
+    <a href="https://github.com/wiggleji/margin/blob/main/docs/GUIDE.md">Guide</a>
+    <a class="gh" href="https://github.com/wiggleji/margin">GitHub</a>
+  </div>
+</div></nav>
+
+<header class="band" id="top"><div class="wrap">
+  <div class="hero">
+    <div>
+      <h1 class="node">A git client with notes in the margin</h1>
+      <p class="pitch">Light and fast on <b>macOS, Windows and Linux</b>. Write Markdown notes on commits, branches and tasks, review pull requests, and let your AI agents read and write the same notes.</p>
+    </div>
+    <div class="dl">
+      <div class="hd"><img src="img/icon.png" alt=""><div><b>Margin</b><span id="meta">Version 0.15.1 · about 13 MB · free, MIT</span></div></div>
+      <a class="btn main" id="dlbtn" href="https://github.com/wiggleji/margin/releases/latest">Download</a>
+      <div class="inst">
+        <div class="row" data-os="mac"><span>macOS</span><div class="cmd"><code>brew install --cask wiggleji/tap/margin</code><button class="copy">Copy</button></div></div>
+        <div class="row" data-os="win"><span>Windows</span><div class="cmd"><code>winget install wiggleji.Margin</code><button class="copy">Copy</button></div></div>
+        <div class="row" data-os="linux"><span>Linux</span><div class="cmd"><code>brew install wiggleji/tap/margin</code><button class="copy">Copy</button></div></div>
+      </div>
+      <p class="small">Or get the <a href="https://github.com/wiggleji/margin/releases/latest">.dmg, Windows installer, AppImage or .deb</a>.</p>
+    </div>
+  </div>
+  <figure class="shot"><div class="bar"><i></i><i></i><i></i></div><img src="img/hero.webp" width="2560" height="1600" alt="Margin showing a commit's diff with a note beside it explaining the measurement behind the change"></figure>
+  <p class="cap">A note on a commit says why it changed. Notes are plain files in <code>.git/margin/notes</code>, never committed.</p>
+</div></header>
+
+<section class="band"><div class="wrap">
+  <h2 class="node">Light enough to leave open</h2>
+  <p class="lede">Written in Rust, drawn on the GPU, with no browser engine inside.</p>
+  <div class="figs">
+    <div><b>13 MB</b><span>download, about</span></div>
+    <div><b>~0%</b><span>CPU when idle</span></div>
+    <div><b>40 MB</b><span>of memory, around</span></div>
+  </div>
+</div></section>
+
+<section class="band" id="features"><div class="wrap feat">
+  <div class="txt">
+    <h2 class="node">Review a branch like a pull request</h2>
+    <p>Compare any two branches, or open a GitHub pull request in Margin. Mark files viewed, comment on any line, and approve or request changes without leaving the diff.</p>
+    <ul>
+      <li>Files changed, commits and conversation in one place</li>
+      <li>CI checks and review threads right in the diff</li>
+      <li>A notification when a CI run you started fails</li>
+    </ul>
+  </div>
+  <figure class="shot"><img src="img/review.webp" width="2560" height="1600" loading="lazy" alt="Comparing main with a feature branch, files changed on the left and the diff on the right"></figure>
+</div></section>
+
+<section class="band"><div class="wrap feat">
+  <div class="txt">
+    <h2 class="node">Clean up branches without fear</h2>
+    <p>Margin groups branches that are merged, gone from the remote, stale, or sitting in another worktree. Preview each one's commits first, see exactly what goes, then undo it if you change your mind.</p>
+    <ul>
+      <li>Squash-merged branches are recognised too</li>
+      <li>Worktrees with ignored files like <code>.env</code> are kept</li>
+      <li><kbd>⌘Z</kbd> restores the branches with their upstreams</li>
+    </ul>
+  </div>
+  <figure class="shot"><img src="img/cleanup.webp" width="2560" height="1600" loading="lazy" alt="Branch cleanup listing merged branches with a preview of one branch's commits"></figure>
+</div></section>
+
+<section class="band"><div class="wrap feat">
+  <div class="txt">
+    <h2 class="node">Every repository at a glance</h2>
+    <p>One table for all your open repositories: branch, ahead and behind, local changes, conflicts, branches and worktrees, pull requests and CI. Fetch them all at once and jump to the one that needs you.</p>
+  </div>
+  <figure class="shot"><img src="img/overview.webp" width="2560" height="840" loading="lazy" alt="All repositories table with five repositories, one with a conflict"></figure>
+</div></section>
+
+<section class="band"><div class="wrap feat">
+  <div class="txt">
+    <h2 class="node">See how the project moves</h2>
+    <p>Insights show commits per week, when the team works, the busiest folders and the most active people, so you can see where the work goes.</p>
+  </div>
+  <figure class="shot"><img src="img/insights.webp" width="2560" height="1600" loading="lazy" alt="Insights with commits per week, a weekday and hour heatmap, and busiest folders"></figure>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2 class="node">Everything else you reach for daily</h2>
+  <p class="lede">The whole of git, one keystroke away in the command palette (<kbd>⌘P</kbd> or <kbd>Ctrl+P</kbd>).</p>
+  <div class="grid">
+    <div><h3>History and diffs</h3><p>Graph, side-by-side or unified diffs, search by author, task or date.</p></div>
+    <div><h3>Stage lines</h3><p>Stage or discard single lines and hunks, then commit.</p></div>
+    <div><h3>Fix up an older commit</h3><p>Fold staged changes into any earlier commit in one step.</p></div>
+    <div><h3>Interactive rebase</h3><p>Drag to reorder; squash, reword or drop.</p></div>
+    <div><h3>Resolve conflicts</h3><p>Current and incoming side by side; keep one, both, or edit.</p></div>
+    <div><h3>Undo</h3><p><kbd>⌘Z</kbd> takes back commits, merges, rebases and deleted branches.</p></div>
+    <div><h3>File history and blame</h3><p>Follow one file through renames, line by line.</p></div>
+    <div><h3>Worktrees and stash</h3><p>Open worktrees as tabs; stash with a message.</p></div>
+    <div><h3>Tasks</h3><p>Jira, GitHub Issues, or any tracker by link.</p></div>
+    <div><h3>Git Flow</h3><p>Features, releases and hotfixes, no extension needed.</p></div>
+    <div><h3>Notes sync</h3><p>Through iCloud Drive, Dropbox or Google Drive.</p></div>
+    <div><h3>Updates itself</h3><p>On macOS, Windows and the Linux AppImage.</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="agents"><div class="wrap agents">
+  <div>
+    <h2 class="node">Your agents share the notes</h2>
+    <p class="lede">Margin ships an MCP server. Agents like Claude Code read the notes you left on a branch before they start, write down what they did, and see git history, pull requests and tasks.</p>
+    <div class="tools">
+      <code>get_context</code><code>read_note</code><code>write_note</code><code>append_note</code><code>search_notes</code><code>git_log</code><code>git_show</code><code>git_status</code><code>get_pr</code><code>my_tasks</code><code>list_branch_cleanup</code><code>delete_branches</code>
+    </div>
+    <div class="chat">
+      <div><span class="who">You</span>Pick up where we left off on the search branch.</div>
+      <div class="tool">get_context → note on feature/TIDE-33: “Debounce at 150 ms, cache last query”</div>
+      <div><span class="who">Agent</span>The note says debouncing is done and caching is next. I'll add the cache and append what changed to the note.</div>
+    </div>
+  </div>
+  <div>
+<pre class="term"><span class="c">// your agent's MCP configuration</span>
+{
+  <span class="k">"mcpServers"</span>: {
+    <span class="k">"margin"</span>: {
+      <span class="k">"command"</span>: <span class="s">"margin-mcp"</span>,
+      <span class="k">"args"</span>: [<span class="s">"--repo"</span>, <span class="s">"/path/to/repo"</span>]
+    }
+  }
+}</pre>
+    <p class="small">Homebrew and winget put <code>margin-mcp</code> on your PATH. Other setups are in the <a href="https://github.com/wiggleji/margin#connect-an-agent">README</a>.</p>
+  </div>
+</div></section>
+
+
+
+<footer class="band"><div class="wrap">
+  <span>Margin is free and open source under the MIT license.</span>
+  <a href="https://github.com/wiggleji/margin">GitHub</a>
+  <a href="https://github.com/wiggleji/margin/blob/main/docs/GUIDE.md">Guide</a>
+  <a href="https://github.com/wiggleji/margin/releases">Releases</a>
+  <a href="https://buymeacoffee.com/wiggleji">Buy me a coffee</a>
+</div></footer>
+
+<script>
+{
+  const ua = (navigator.userAgentData && navigator.userAgentData.platform || navigator.platform || navigator.userAgent || '').toLowerCase();
+  const os = /mac|iphone|ipad/.test(ua) ? 'mac' : /win/.test(ua) ? 'win' : /linux|x11/.test(ua) ? 'linux' : '';
+  document.querySelectorAll('.row[data-os]').forEach(c => {
+    const you = c.dataset.os === os;
+    c.dataset.you = you ? '1' : '0';
+    c.classList.toggle('you', you);
+    if (you) c.parentNode.prepend(c);
+  });
+  const hw = document.querySelector('header>.wrap'), h1 = document.querySelector('.hero h1');
+  const place = () => hw.style.setProperty('--lt', (h1.offsetTop + 12) + 'px');
+  place(); new ResizeObserver(place).observe(hw);
+  if (document.fonts) document.fonts.ready.then(place);
+  const names = {mac:'macOS', win:'Windows', linux:'Linux'};
+  if (names[os]) document.getElementById('dlbtn').textContent = 'Download for ' + names[os];
+  fetch('https://api.github.com/repos/wiggleji/margin/releases/latest').then(r => r.ok ? r.json() : null).then(j => { if (j && j.tag_name) document.getElementById('meta').textContent = 'Version ' + j.tag_name.replace(/^v/, '') + ' · about 13 MB · free, MIT'; }).catch(() => {});
+  if (os === 'win') document.querySelectorAll('kbd').forEach(k => { k.textContent = k.textContent.replace('⌘', 'Ctrl+'); });
+  document.querySelectorAll('.copy').forEach(b => b.addEventListener('click', async () => {
+    const text = b.previousElementSibling.textContent;
+    try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; }
+    catch (e) { const r = document.createRange(); r.selectNodeContents(b.previousElementSibling); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = 'Selected'; }
+    setTimeout(() => { b.textContent = 'Copy'; }, 1600);
+  }));
+}
+</script>
+</body>
+</html>
