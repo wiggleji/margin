@@ -217,6 +217,11 @@ impl Server {
                     "branch": c.name, "group": c.group.key(), "safe": c.safe, "reasons": c.reasons(base),
                     "last_commit": {"id": c.tip, "subject": c.subject, "author": c.author, "time": margin_core::format_utc(c.time)},
                     "remote_branch": c.remote_branch, "commits": c.commits, "changes_not_in_base": c.unmerged, "unpushed": c.unpushed,
+                    "section": c.section().key(), "selectable": c.selectable(),
+                    "worktree": c.worktree.as_ref().map(|w| json!({
+                        "path": w.path, "folder_missing": w.missing, "locked": w.locked, "uncommitted_changes": w.dirty,
+                        "ignored_files": w.ignored, "ignored_files_lost_for_good": w.precious(),
+                    })),
                     "has_note": self.notes.exists(&NoteTarget::Branch(c.name.clone())),
                 })
             })
@@ -405,7 +410,8 @@ impl Server {
                     bail!("branches is empty");
                 }
                 let remote = a["delete_remote"].as_bool().unwrap_or(false);
-                let done = self.repo.delete_branches(&base, &names, remote, days, margin_core::time_now(), Some(plan))?;
+                let worktrees = a["remove_worktrees"].as_bool().unwrap_or(false);
+                let done = self.repo.delete_branches(&base, &names, remote, worktrees, days, margin_core::time_now(), Some(plan))?;
                 let mut md = format!("**{}**\n", done.summary());
                 for b in &done.local {
                     md += &format!("\n- 🗑 `{b}`");
@@ -413,11 +419,17 @@ impl Server {
                 for b in &done.remote {
                     md += &format!("\n- 🗑 `{b}` (on the remote)");
                 }
+                for w in &done.worktrees {
+                    md += &format!("\n- 📁 worktree `{w}` removed");
+                }
+                if !done.ignored_deleted.is_empty() {
+                    md += &format!("\n- ⚠️ ignored files deleted with those worktrees: {}", done.ignored_deleted.iter().map(|f| format!("`{f}`")).collect::<Vec<_>>().join(", "));
+                }
                 for (b, e) in &done.failed {
                     md += &format!("\n- ⚠️ `{b}`: {e}");
                 }
                 md += "\n\nLocal branches can be restored from git's reflog (or Margin's Undo, for deletes made in Margin). Notes on them are listed by list_detached_notes.";
-                Ok(json!({"deleted": done.local, "deleted_remote": done.remote, "failed": done.failed.iter().map(|(b, e)| json!({"branch": b, "error": e})).collect::<Vec<_>>(), "markdown": md}))
+                Ok(json!({"deleted": done.local, "deleted_remote": done.remote, "removed_worktrees": done.worktrees, "ignored_files_deleted": done.ignored_deleted, "failed": done.failed.iter().map(|(b, e)| json!({"branch": b, "error": e})).collect::<Vec<_>>(), "markdown": md}))
             }
             "get_pr" => {
                 let branch = match s("branch") {
@@ -575,13 +587,13 @@ fn tool_defs() -> Value {
             "query": {"type": "string"}, "limit": {"type": "integer"}}},
          "annotations": {"readOnlyHint": true, "openWorldHint": true}},
         {"name": "list_branch_cleanup", "title": "Branches that can be cleaned up",
-         "description": "Local branches that can be deleted, compared with base (default develop, else main/master): merged (every commit in base), gone (the remote branch was deleted, e.g. after a squash-merged PR; says how many changes are still not in base), and stale (no commits for stale_days, not merged). Never lists the current, protected (main/master/develop/release/…) or worktree branches. Returns a Markdown report to show the user as is, structured candidates, and a plan id for delete_branches.",
+         "description": "Local branches that can be deleted, compared with base (default develop, else main/master): merged (every commit in base), gone (the remote branch was deleted, e.g. after a squash-merged PR; says how many changes are still not in base), and stale (no commits for stale_days, not merged). Branches checked out in another worktree are listed in section \"worktree\", with that worktree's state (uncommitted changes, locked, ignored files that would be deleted for good). Never lists the current, protected (main/master/develop/release/…) or main-worktree branches. Returns a Markdown report to show the user as is, structured candidates, and a plan id for delete_branches.",
          "inputSchema": {"type": "object", "properties": {"base": {"type": "string"}, "stale_days": {"type": "integer", "default": 90}}}, "annotations": ro},
         {"name": "delete_branches", "title": "Delete branches (after the user confirmed)",
-         "description": "Delete local branches from list_branch_cleanup. ONLY after showing the user that list (its Markdown report) and getting their explicit confirmation of exactly which branches. Pass the plan id from that list: if any branch changed since, nothing is deleted. Branches that aren't cleanup candidates are refused. delete_remote also deletes their branches on the remote (not undoable): only when the user asked for that.",
+         "description": "Delete local branches from list_branch_cleanup. ONLY after showing the user that list (its Markdown report) and getting their explicit confirmation of exactly which branches. Pass the plan id from that list: if any branch changed since, nothing is deleted. Branches that aren't cleanup candidates are refused. delete_remote also deletes their branches on the remote (not undoable): only when the user asked for that. remove_worktrees lets it remove the worktree a branch is checked out in (only one without uncommitted changes and not locked; its ignored files, listed in the report, are deleted too): only when the user agreed to that.",
          "inputSchema": {"type": "object", "required": ["branches", "plan"], "properties": {
              "branches": {"type": "array", "items": {"type": "string"}}, "plan": {"type": "string"},
-             "base": {"type": "string"}, "stale_days": {"type": "integer", "default": 90}, "delete_remote": {"type": "boolean", "default": false}}},
+             "base": {"type": "string"}, "stale_days": {"type": "integer", "default": 90}, "delete_remote": {"type": "boolean", "default": false}, "remove_worktrees": {"type": "boolean", "default": false}}},
          "annotations": {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false}},
         {"name": "get_pr", "title": "Pull request status",
          "description": "GitHub PR for a branch (default current): merge readiness, CI checks (failures first), review decision, conversation comments, reviews and unresolved review threads with file:line.",

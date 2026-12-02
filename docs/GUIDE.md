@@ -186,13 +186,18 @@ Every merged pull request leaves a local branch behind. **Clean up…** on the s
 - **Merged**: every commit is already in the base, so nothing is lost. Ticked.
 - **Gone on remote**: its branch on the remote was deleted, usually after a squash- or rebase-merged PR (which git doesn't count as merged). Margin checks each change against the base by patch: "all 3 changes in develop" is ticked; "1 of 4 changes not in develop" isn't.
 - **Old, not merged**: no commits for 90 days. Never ticked; commits that are on no remote are marked in red.
-- Never offered: the current branch, main / master / develop / release branches, and branches checked out in another worktree.
+- **In a worktree**: branches (of any of the kinds above) that are checked out in another worktree. Deleting one removes that worktree's folder first, and the branch only if that worked:
+  - a worktree with uncommitted or untracked changes, or a locked one, can't be ticked (git wouldn't remove it): it's marked with why;
+  - git deletes a worktree's **ignored** files with it. Rebuildable folders (`node_modules/`, `target/`, `build/`, `dist/`, `.venv/` …) are just noted; anything else (`.env`, local config) is marked "deleted for good", and such a worktree isn't ticked by default;
+  - a worktree folder that's already gone only has git's record of it removed;
+  - a worktree open as a tab in Margin has its tab closed first.
+- Never offered: the current branch, main / master / develop / release branches, and the main worktree's branch.
 
 **Click a branch** to see on the right what's on it: a one-line verdict (nothing would be lost, or what would), its commits not in the base (✓ when that change already reached the base, ● when it's only here; for a merged branch, the commits it brought in), the files it changes, and a commit's diff.
 
-**Delete** first shows what will happen: how many branches lose nothing, how many have work that exists nowhere else, and how many go on the remote too (with **Also delete their branches on the remote**); then each branch with its reason, and the remote ones in a red box. **Undo** (⌘Z) brings the local branches back with their upstream; deleting on the remote can't be undone from Margin. Notes on deleted branches move to Detached notes.
+**Delete** first shows what will happen: how many branches lose nothing, how many have work that exists nowhere else, and how many go on the remote too (with **Also delete their branches on the remote**); the worktree folders to be removed (with any ignored files deleted for good, in red, and which tabs close), then each branch with its reason, and the remote ones in a red box. **Undo** (⌘Z) brings the local branches back with their upstream, but not removed worktree folders (add them again from the sidebar; their ignored files are gone); deleting on the remote can't be undone from Margin. Notes on deleted branches move to Detached notes.
 
-**From an agent (MCP):** ask your agent to clean up branches. `list_branch_cleanup` returns a Markdown report (a table per group, ✅ nothing lost / ⚠️ changes not in the base / 🔴 commits on no remote, each with its reasons) for the agent to show you, and a plan id. `delete_branches` deletes only with that plan id: if any branch changed since, nothing is deleted, and branches that aren't candidates are refused. It deletes on the remote only when asked to.
+**From an agent (MCP):** ask your agent to clean up branches. `list_branch_cleanup` returns a Markdown report (a table per group, ✅ nothing lost / ⚠️ changes not in the base / 🔴 commits on no remote, each with its reasons) for the agent to show you, and a plan id. `delete_branches` deletes only with that plan id: if any branch changed since, nothing is deleted, and branches that aren't candidates are refused. It deletes on the remote only when asked to (`delete_remote`), and removes worktrees only when asked to (`remove_worktrees`), under the same rules.
 
 ## File history and blame
 
