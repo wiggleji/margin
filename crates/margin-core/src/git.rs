@@ -1195,7 +1195,41 @@ fn run_in(dir: &Path, args: &[&str]) -> Result<String> {
     run_cmd(base_cmd(dir).args(args), None, &[0])
 }
 
+/// `git --version` ("2.47.1"), for the log's first line.
+pub fn version() -> Option<String> {
+    let out = crate::platform::command(git_binary()).arg("--version").output().ok()?;
+    let v = String::from_utf8_lossy(&out.stdout);
+    Some(v.trim().trim_start_matches("git version ").to_string()).filter(|v| !v.is_empty())
+}
+
+/// The git command as typed (without Margin's `-C <dir>` and `-c` settings),
+/// for the log: `fetch --all --prune`.
+fn shown_args(cmd: &Command) -> String {
+    let args: Vec<String> = cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+    let mut i = 0;
+    while i + 1 < args.len() && (args[i] == "-C" || args[i] == "-c") {
+        i += 2;
+    }
+    crate::log::clip(&crate::log::redact(&args[i..].join(" ")), 200)
+}
+
 fn run_cmd(cmd: &mut Command, input: Option<&[u8]>, ok: &[i32]) -> Result<String> {
+    let started = std::time::Instant::now();
+    let result = run_cmd_inner(cmd, input, ok);
+    // every git command at DEBUG; slow ones and failures also when not debugging
+    let ms = started.elapsed().as_millis();
+    let level = if ms >= crate::log::SLOW_MS { crate::log::Level::Info } else { crate::log::Level::Debug };
+    if crate::log::enabled(level) {
+        let what = match &result {
+            Ok(_) => "ok".to_string(),
+            Err(e) => format!("failed: {}", crate::log::clip(&crate::log::redact(&e.0), 300)),
+        };
+        crate::log::write(level, &format!("git {} · {ms} ms · {what}", shown_args(cmd)));
+    }
+    result
+}
+
+fn run_cmd_inner(cmd: &mut Command, input: Option<&[u8]>, ok: &[i32]) -> Result<String> {
     if input.is_some() {
         cmd.stdin(Stdio::piped());
     }

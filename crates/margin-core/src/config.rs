@@ -225,6 +225,10 @@ pub struct Settings {
     /// Interface language id ("en", "ko", "ja", "zh-Hans"); `None` = the system's.
     #[serde(default)]
     pub language: Option<String>,
+    /// Log every git command and network request too (Settings → Logs);
+    /// `MARGIN_LOG` overrides it.
+    #[serde(default)]
+    pub log_detailed: bool,
     /// Code and notes text size in points (Settings → Appearance); `None` =
     /// config.json's `font_size`, else 13.
     #[serde(default)]
@@ -290,7 +294,7 @@ fn yes() -> bool {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { ci_notify: CiNotify::Failures, auto_fetch: false, auto_fetch_minutes: default_fetch_minutes(), update_check: true, update_auto: true, update_idle_restart: true, sync_folder: None, synced_repos: vec![], ticket_url: None, theme: None, font_size: None, ui_font_size: None, ui_font: None, code_font: None, repo_tasks: Default::default(), tasks_prompted: vec![], jira: None, github_hosts: vec![], language: None }
+        Settings { ci_notify: CiNotify::Failures, auto_fetch: false, auto_fetch_minutes: default_fetch_minutes(), update_check: true, update_auto: true, update_idle_restart: true, sync_folder: None, synced_repos: vec![], ticket_url: None, theme: None, font_size: None, ui_font_size: None, ui_font: None, code_font: None, repo_tasks: Default::default(), tasks_prompted: vec![], jira: None, github_hosts: vec![], language: None, log_detailed: false }
     }
 }
 

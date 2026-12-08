@@ -56,7 +56,6 @@ pub enum Cmd {
     PrevTab,
     // Help
     Help,
-    ReportIssue,
 }
 
 #[cfg(target_os = "macos")]
@@ -292,7 +291,7 @@ mod mac {
             let help = Submenu::with_items(
                 tr("Help"),
                 true,
-                &[&b.item(tr("Margin Help"), None, Cmd::Help), &b.item(tr("Report an Issue…"), None, Cmd::ReportIssue)],
+                &[&b.item(tr("Margin Help"), None, Cmd::Help)],
             )
             .expect("help menu");
 

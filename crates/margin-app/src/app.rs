@@ -213,6 +213,11 @@ pub enum Action {
     KeepReattach(String),
     ScanDetached,
     OpenUrl(String),
+    /// A new GitHub issue, filled in with the version, system and the log's
+    /// recent errors (`crash`: what the last run crashed with).
+    ReportProblem { crash: Option<String> },
+    /// The folder with margin.log.
+    ShowLogs,
     Copy(String),
     JumpTo(String),
 }
@@ -251,10 +256,11 @@ pub enum SettingsTab {
     Tasks,
     Diffs,
     Updates,
+    Logs,
 }
 
 impl SettingsTab {
-    const ALL: [SettingsTab; 7] = [SettingsTab::Appearance, SettingsTab::Accounts, SettingsTab::Sync, SettingsTab::Fetch, SettingsTab::Tasks, SettingsTab::Diffs, SettingsTab::Updates];
+    const ALL: [SettingsTab; 8] = [SettingsTab::Appearance, SettingsTab::Accounts, SettingsTab::Sync, SettingsTab::Fetch, SettingsTab::Tasks, SettingsTab::Diffs, SettingsTab::Updates, SettingsTab::Logs];
     fn label(self) -> &'static str {
         match self {
             SettingsTab::Appearance => tr("Appearance"),
@@ -264,6 +270,7 @@ impl SettingsTab {
             SettingsTab::Tasks => tr("Tasks"),
             SettingsTab::Diffs => tr("Diffs"),
             SettingsTab::Updates => tr("Updates"),
+            SettingsTab::Logs => tr("Logs"),
         }
     }
     fn intro(self) -> &'static str {
@@ -275,6 +282,7 @@ impl SettingsTab {
             SettingsTab::Tasks => tr("Where task keys such as PROJ-123 or #123 come from, for each repository."),
             SettingsTab::Diffs => tr("How diffs open."),
             SettingsTab::Updates => tr("New versions of Margin, straight from GitHub Releases."),
+            SettingsTab::Logs => tr("What Margin did, to find out what went wrong. The log stays on this computer."),
         }
     }
 }
@@ -751,6 +759,11 @@ pub struct MarginApp {
     pub pending_copy: Option<String>,
     /// Journal ids the toolbar "Undo" button reverts (last auto re-attach).
     pub status_undo: Vec<String>,
+    /// What the last run crashed with (Settings → Logs offers to report it).
+    last_crash: Option<String>,
+    /// Settings → Logs: the log's recent warnings and errors (read when the
+    /// tab opens, and on Refresh).
+    log_recent: Option<Vec<String>>,
     /// The status line offers Undo (false) or Redo (true) for the last git operation.
     pub status_git: Option<bool>,
     /// Who's signed in on each GitHub host (for CI notifications: your runs).
@@ -833,6 +846,8 @@ impl MarginApp {
             was_focused: true,
             pending_copy: None,
             status_undo: vec![],
+            last_crash: None,
+            log_recent: None,
             status_git: None,
             ci_logins: HashMap::new(),
             overview: false,
@@ -856,6 +871,12 @@ impl MarginApp {
             ctx: ctx.clone(),
         };
         crate::widgets::set_panel_sizes(ctx, crate::widgets::PanelSizes(app.state.panels.clone()));
+        // the last run crashed: say so, with a way to report it
+        margin_core::log::set_detailed(app.settings.log_detailed);
+        if let Some(c) = margin_core::log::previous_crash() {
+            app.status_line = Some((tr("Margin crashed last time. Settings → Logs can report it.").to_string(), true));
+            app.last_crash = Some(c.to_string());
+        }
         // Restore open tabs without loading them; only the active one loads.
         let saved = app.state.open_tabs.clone();
         let want = app.state.active_tab;
@@ -882,9 +903,11 @@ impl MarginApp {
     }
 
     fn err(&mut self, e: impl ToString) {
+        let e = e.to_string();
+        margin_core::log_warn!("shown: {}", margin_core::log::clip(&margin_core::log::redact(&e), 500));
         self.status_undo.clear();
         self.status_git = None;
-        self.status_line = Some((e.to_string(), true));
+        self.status_line = Some((e, true));
     }
 
     fn info(&mut self, s: impl ToString) {
@@ -1177,7 +1200,6 @@ impl MarginApp {
             Cmd::NextTab => Action::NextTab,
             Cmd::PrevTab => Action::PrevTab,
             Cmd::Help => Action::OpenUrl(HELP_URL.into()),
-            Cmd::ReportIssue => Action::OpenUrl(ISSUES_URL.into()),
         };
         self.handle(a);
     }
@@ -2043,6 +2065,7 @@ impl MarginApp {
             RestartToUpdate { background } => {
                 let UpdateState::Ready(_, new) = &self.update else { return };
                 let how = if background { update::Relaunch::InBackground } else { update::Relaunch::Yes };
+                margin_core::log_info!("update: restarting into it ({})", if background { "Margin was idle" } else { "Restart to update" });
                 let res = update::can_install().map_err(margin_core::Error).and_then(|app| update::install_after_exit(new, &app, how));
                 match res {
                     Ok(()) => {
@@ -2483,6 +2506,16 @@ impl MarginApp {
                 }
             }
             OpenUrl(url) => open_url(&url, self),
+            ReportProblem { crash } => {
+                let url = report_url(crash.as_deref());
+                margin_core::log_info!("report a problem: opening a new GitHub issue");
+                open_url(&url, self);
+            }
+            ShowLogs => {
+                let dir = margin_core::log::dir();
+                let _ = std::fs::create_dir_all(&dir);
+                self.handle(Action::OpenPath { path: dir, terminal: false });
+            }
             Copy(s) => {
                 self.info(tf!("Copied {s}", s = s));
                 self.pending_copy = Some(s);
@@ -2508,6 +2541,14 @@ impl MarginApp {
     }
 
     fn on_msg(&mut self, m: Msg) {
+        // git operations (Commit, Push, Fetch…) in the log, by their English name
+        if let Msg::OpDone { workdir, label, result, .. } = &m {
+            let repo = workdir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            match result {
+                Ok(_) => margin_core::log_info!("{repo}: {label} done"),
+                Err(e) => margin_core::log_warn!("{repo}: {label} failed: {}", margin_core::log::clip(&margin_core::log::redact(e), 500)),
+            }
+        }
         // a pull started from All repositories: read that tab's status again
         if let Msg::OpDone { workdir, .. } = &m {
             if self.ov_busy.remove(workdir) {
@@ -2825,7 +2866,10 @@ impl MarginApp {
                 self.on_update_checked(manual, result);
             }
             Msg::UpdateStaged(r) => match r {
-                Ok((rel, path)) => self.update = UpdateState::Ready(rel, path),
+                Ok((rel, path)) => {
+                    margin_core::log_info!("update: Margin {} downloaded and checked", rel.version);
+                    self.update = UpdateState::Ready(rel, path);
+                }
                 Err(e) => {
                     self.err(tf!("Update: {e}", e = e));
                     self.update = UpdateState::Failed(e);
@@ -2983,6 +3027,11 @@ impl MarginApp {
     }
 
     fn on_update_checked(&mut self, manual: bool, result: Result<Option<Release>, String>) {
+        match &result {
+            Err(e) => margin_core::log_warn!("update check failed: {e}"),
+            Ok(Some(r)) => margin_core::log_info!("update check: latest is {} (this is {})", r.version, env!("CARGO_PKG_VERSION")),
+            Ok(None) => margin_core::log_info!("update check: no release found"),
+        }
         match result {
             Err(e) => {
                 if manual {
@@ -3664,7 +3713,16 @@ impl MarginApp {
             let k = (ui.style().text_styles[&egui::TextStyle::Body].size / 13.0).max(1.0);
             // leave room for a status message / spinner when there is one
             let has_status = self.status_line.is_some() || busy.is_some() || working;
-            let status_room = if has_status { 150.0 * k } else { 0.0 };
+            // (a message gets the room it needs, up to a point; the search box gives way)
+            let status_room = match &self.status_line {
+                Some((m, _)) => {
+                    let font = egui::TextStyle::Body.resolve(ui.style());
+                    let w = ui.fonts_mut(|f| f.layout_no_wrap(m.lines().next().unwrap_or("").to_string(), font, theme::TEXT()).size().x);
+                    (w + 40.0).clamp(150.0 * k, 440.0 * k)
+                }
+                None if has_status => 150.0 * k,
+                None => 0.0,
+            };
             let avail = (right_start - left_end - 2.0 * gap - status_room).max(0.0);
             let key = if cfg!(target_os = "macos") { "⌘P" } else { "Ctrl+P" };
             // (no room at all: no button; Ctrl+P and the menu still open it)
@@ -4109,6 +4167,7 @@ impl eframe::App for MarginApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        margin_core::log_info!("Margin quit{}", if self.update_scheduled { " (installing an update)" } else { "" });
         if let Some(rv) = &mut self.rv {
             rv.editor.save_if_dirty(&rv.notes);
         }
@@ -4385,6 +4444,8 @@ impl MarginApp {
 
     fn settings_window(&mut self, ctx: &egui::Context, actions: &mut Vec<Action>) {
         if !self.show_settings {
+            // read the log again next time Settings → Logs opens
+            self.log_recent = None;
             return;
         }
         let mut changed = false;
@@ -4444,6 +4505,7 @@ impl MarginApp {
                             SettingsTab::Tasks => changed |= self.settings_tasks(ui),
                             SettingsTab::Diffs => self.settings_diffs(ui),
                             SettingsTab::Updates => changed |= self.settings_updates(ui, actions),
+                            SettingsTab::Logs => changed |= self.settings_logs(ui, actions),
                         }
                     });
                 });
@@ -4743,6 +4805,92 @@ impl MarginApp {
             ui.add_space(4.0);
             ui.label(egui::RichText::new(format!("{why}.")).small().color(theme::TEXT_DIM()));
         }
+        changed
+    }
+
+    fn settings_logs(&mut self, ui: &mut egui::Ui, actions: &mut Vec<Action>) -> bool {
+        let mut changed = false;
+        setting(
+            ui,
+            tr("Report a problem"),
+            tr("Opens a new issue on Margin's GitHub with your version, system, git version and the recent warnings and errors below filled in. Nothing is sent until you read it and press Submit there, so remove anything you'd rather not share."),
+            |ui| {
+                if let Some(c) = &self.last_crash {
+                    ui.label(egui::RichText::new(tr("Margin crashed last time.")).color(theme::ERROR()));
+                    ui.label(egui::RichText::new(margin_core::log::clip(c.trim_start_matches("crashed: "), 300)).monospace().small().color(theme::TEXT_DIM()));
+                    ui.add_space(4.0);
+                }
+                let label = if self.last_crash.is_some() { tr("Report the crash…") } else { tr("Report a problem…") };
+                if ui.button(label).clicked() {
+                    actions.push(Action::ReportProblem { crash: self.last_crash.clone() });
+                }
+            },
+        );
+        let recent = self.log_recent.get_or_insert_with(|| margin_core::log::recent_problems(30));
+        let mut refresh = false;
+        setting(ui, tr("Recent warnings and errors"), "", |ui| {
+            if recent.is_empty() {
+                ui.label(egui::RichText::new(tr("None logged.")).color(theme::TEXT_DIM()));
+            } else {
+                egui::Frame::new().fill(theme::BG_DARK()).corner_radius(4.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+                    egui::ScrollArea::vertical().id_salt("log_recent").max_height(160.0).stick_to_bottom(true).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        for l in recent.iter() {
+                            let (when, error, msg) = log_line_parts(l);
+                            ui.horizontal_top(|ui| {
+                                ui.label(egui::RichText::new(when).monospace().small().color(theme::TEXT_DIM()));
+                                let color = if error { theme::ERROR() } else { theme::TEXT() };
+                                ui.add(egui::Label::new(egui::RichText::new(msg).small().color(color)).wrap());
+                            });
+                        }
+                    });
+                });
+            }
+            if ui.small_button(tr("Refresh")).clicked() {
+                refresh = true;
+            }
+        });
+        if refresh {
+            self.log_recent = None;
+        }
+        let path = margin_core::log::path();
+        let shown = match std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(std::path::PathBuf::from) {
+            Some(home) if path.starts_with(&home) => format!("~{}{}", std::path::MAIN_SEPARATOR, path.strip_prefix(&home).unwrap_or(&path).display()),
+            _ => path.display().to_string(),
+        };
+        setting(
+            ui,
+            tr("Log file"),
+            tr("Margin and its MCP server write to this one file: starts and quits, operations, errors, slow git commands, failed network requests, updates and crashes. Passwords in URLs are removed. At 5 MB it starts a new file and keeps three old ones."),
+            |ui| {
+                ui.label(egui::RichText::new(&shown).monospace());
+                ui.horizontal(|ui| {
+                    if ui.button(tr("Show log file")).clicked() {
+                        actions.push(Action::ShowLogs);
+                    }
+                    if ui.button(tr("Copy path")).clicked() {
+                        actions.push(Action::Copy(path.display().to_string()));
+                    }
+                });
+            },
+        );
+        let env = std::env::var("MARGIN_LOG").ok();
+        setting(
+            ui,
+            tr("Detail"),
+            tr("For tracking down a problem: the log grows faster. MCP servers pick this up when they next start."),
+            |ui| {
+                ui.add_enabled_ui(env.is_none(), |ui| {
+                    if ui.checkbox(&mut self.settings.log_detailed, tr("Log every git command and network request")).changed() {
+                        margin_core::log::set_detailed(self.settings.log_detailed);
+                        changed = true;
+                    }
+                });
+                if let Some(v) = &env {
+                    ui.label(egui::RichText::new(tf!("Set by MARGIN_LOG={v}", v = v)).small().color(theme::TEXT_DIM()));
+                }
+            },
+        );
         changed
     }
 
@@ -5263,9 +5411,74 @@ pub fn task_cache_key(rv: &RepoView, key: &str) -> String {
     if rv.task_style == margin_core::tasks::KeyStyle::Github { format!("{}{key}", rv.repo_id) } else { key.to_string() }
 }
 
-/// Help → Margin Help, and Help → Report an Issue…
+/// A log line for Settings → Logs: "12-08 10:11" (local time as logged),
+/// whether it's an error, and the message without the program and pid.
+fn log_line_parts(line: &str) -> (String, bool, String) {
+    let mut it = line.splitn(3, ' ');
+    let (stamp, rest) = (it.next().unwrap_or(""), it.next().unwrap_or(""));
+    let error = rest == "ERROR";
+    let tail = it.next().unwrap_or("").trim_start();
+    let msg = tail.split_once("] ").map(|x| x.1).unwrap_or(tail);
+    let when = match (stamp.get(5..10), stamp.get(11..16)) {
+        (Some(d), Some(t)) => format!("{d} {t}"),
+        _ => String::new(),
+    };
+    (when, error, msg.to_string())
+}
+
+/// Help → Margin Help, and the bug report form behind Settings → Logs → Report a problem…
 const HELP_URL: &str = "https://github.com/wiggleji/margin#readme";
 const ISSUES_URL: &str = "https://github.com/wiggleji/margin/issues/new";
+
+/// A new bug report on GitHub, its fields filled in (the bug_report form's
+/// ids): Margin's version, the system and git, and the log's recent warnings
+/// and errors. The person sees and edits all of it before submitting; nothing
+/// is sent by Margin itself.
+fn report_url(crash: Option<&str>) -> String {
+    let enc = |s: &str| -> String {
+        s.bytes()
+            .map(|b| match b {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+                _ => format!("%{b:02X}"),
+            })
+            .collect()
+    };
+    let os = match std::env::consts::OS {
+        // the macOS version helps most with drawing and menu bugs
+        "macos" => match std::process::Command::new("sw_vers").arg("-productVersion").output() {
+            Ok(o) if o.status.success() => format!("macOS {}", String::from_utf8_lossy(&o.stdout).trim()),
+            _ => "macOS".into(),
+        },
+        "windows" => "Windows".into(),
+        "linux" => "Linux".into(),
+        other => other.into(),
+    };
+    let system = format!(
+        "{os} {} · git {} · language {}",
+        std::env::consts::ARCH,
+        margin_core::git::version().unwrap_or_else(|| "?".into()),
+        crate::i18n::cur().id()
+    );
+    let title = crash.map(|c| format!("Crash: {}", margin_core::log::clip(c.trim_start_matches("crashed: "), 90))).unwrap_or_default();
+    let what = if crash.is_some() { "Margin closed unexpectedly. What I was doing:\n\n" } else { "" };
+    // newest problems first to go when the link would get too long
+    let mut lines = margin_core::log::recent_problems(30);
+    loop {
+        let log = if lines.is_empty() { String::new() } else { format!("```\n{}\n```", lines.join("\n")) };
+        let url = format!(
+            "{ISSUES_URL}?template=bug_report.yml&title={}&what={}&margin={}&os={}&log={}",
+            enc(&title),
+            enc(what),
+            enc(env!("CARGO_PKG_VERSION")),
+            enc(&system),
+            enc(&log)
+        );
+        if url.len() <= 7000 || lines.is_empty() {
+            return url;
+        }
+        lines.remove(0);
+    }
+}
 
 fn open_url(url: &str, app: &mut MarginApp) {
     if let Some(target) = url.strip_prefix("margin:") {

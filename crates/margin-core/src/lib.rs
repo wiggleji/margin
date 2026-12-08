@@ -35,6 +35,8 @@ pub mod insights;
 pub mod undo;
 pub mod history;
 pub mod journal;
+#[macro_use]
+pub mod log;
 mod http;
 pub mod graph;
 pub mod markdown;
