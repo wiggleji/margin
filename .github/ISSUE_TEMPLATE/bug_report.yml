@@ -28,10 +28,16 @@ body:
   - type: input
     id: os
     attributes:
-      label: macOS version and Mac
-      placeholder: macOS 15.3, Apple Silicon
+      label: System
+      description: Settings → Logs → Report a problem… in Margin fills this in.
+      placeholder: macOS 15.3, Apple Silicon · git 2.47
+  - type: textarea
+    id: log
+    attributes:
+      label: Recent errors from the log
+      description: Settings → Logs → Report a problem… fills in the recent warnings and errors; check them before you submit. Settings → Logs → Show log file opens the whole file.
   - type: textarea
     id: more
     attributes:
       label: Anything else
-      description: Git version (`git --version`), whether GitHub or Jira is connected, error messages from the toolbar.
+      description: Whether GitHub or Jira is connected, anything else that seems related.

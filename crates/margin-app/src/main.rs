@@ -110,6 +110,7 @@ fn main() -> eframe::Result {
     if renderer_override().as_deref() == Some("wgpu") {
         options.renderer = eframe::Renderer::Wgpu;
     }
+    margin_core::log::init("app");
     let result = eframe::run_native(
         "Margin",
         options,

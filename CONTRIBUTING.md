@@ -2,7 +2,7 @@
 
 Thanks for helping! Bug reports, ideas, and pull requests are all welcome.
 
-- **Bugs and ideas:** [open an issue](https://github.com/wiggleji/margin/issues/new/choose). For a bug, say what you did, what you expected, and what happened, with your macOS and Margin versions (Margin → About Margin).
+- **Bugs and ideas:** [open an issue](https://github.com/wiggleji/margin/issues/new/choose). For a bug, say what you did, what you expected, and what happened, with your Margin version and system. **Settings → Logs → Report a problem…** in Margin opens the form with those and the log's recent errors filled in; [the guide](docs/GUIDE.md#logs-and-reporting-problems) says where the log is.
 - **Questions:** issues are fine too.
 - **Bigger changes:** open an issue first so we can agree on the approach before you spend time on it.
 

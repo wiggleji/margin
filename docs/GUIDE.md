@@ -255,6 +255,23 @@ Margin updates itself from GitHub Releases on macOS (from 0.2 on), Windows and L
 
 **Window and panels:** Margin remembers the window's size, place and whether it was maximized, and the widths you dragged the sidebar, commit details and the review, conflicts, file history and cleanup panels to, so they come back after a restart or an update. (If the display the window was on is gone, it opens near the top left of the current one.)
 
+## Logs and reporting problems
+
+Margin and its MCP server write what they do to one log file, `margin.log`:
+
+- **macOS:** `~/Library/Logs/Margin/` (Console.app shows it too)
+- **Windows:** `%LOCALAPPDATA%\Margin\logs\`
+- **Linux:** `~/.local/state/margin/` (or `$XDG_STATE_HOME/margin`)
+
+Each line has the time, the level, which program wrote it and its process id: `2026-12-08T10:15:02.123+09:00 INFO  app[4242] my-repo: Pull done`. It records starts and quits, operations, errors Margin showed you, git commands slower than 2 seconds, failed network requests, updates, MCP tool calls (tool names only, not what was sent) and crashes. Passwords in URLs are removed, and the log never leaves your computer by itself. At 5 MB it moves to `margin.log.1`; three old files are kept.
+
+Everything about it is in **Settings → Logs**:
+
+- **Log file:** where it is, with **Show log file** and **Copy path**.
+- **Detail:** *Log every git command and network request* when you're tracking something down (MCP servers pick it up when they next start). The `MARGIN_LOG` environment variable (`debug`, `info`, `warn`, `error`, `off`) overrides it, and `MARGIN_LOG_DIR` puts the log somewhere else.
+- **Recent warnings and errors** from the log.
+- **Report a problem…** opens a new GitHub issue with your Margin version, system, git version and those warnings and errors filled in. Nothing is sent until you read it and press Submit, so remove anything you'd rather not share. After a crash, the toolbar says so on the next start, and the button becomes **Report the crash…** with what crashed in it.
+
 ## Open from the terminal
 
 On Windows, the installer's *Add the margin command to PATH* option does this; **Install 'margin' command…** (⌘P / Ctrl+P) also works there, for the portable zip (it adds `margin.cmd` to your WindowsApps folder). On every system, a running Margin opens the folder as a new tab.

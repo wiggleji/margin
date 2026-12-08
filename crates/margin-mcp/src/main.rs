@@ -47,8 +47,13 @@ fn main() {
             _ => {}
         }
     }
+    margin_core::log::init("mcp");
+    margin_core::log::set_detailed(margin_core::config::load_settings().log_detailed);
     let repo = match Repo::open(&repo_path) {
-        Ok(r) => r,
+        Ok(r) => {
+            margin_core::log_info!("serving {}", r.workdir.display());
+            r
+        }
         Err(e) => {
             // Not a repository here (or no git at all): still speak MCP, so the
             // agent connects and each tool call says what's wrong, instead of
@@ -56,6 +61,7 @@ fn main() {
             // program with no arguments, in a folder that isn't a repository.)
             let why = format!("margin-mcp can't open a git repository at {}: {}. Start it with --repo <path to a repository>, or from inside one.", repo_path.display(), e.0.trim_end_matches('.'));
             eprintln!("margin-mcp: {why}");
+            margin_core::log_warn!("{why}");
             serve_without_repo(&why);
             return;
         }
@@ -155,6 +161,8 @@ impl Server {
         };
         Some(match method {
             "initialize" => {
+                let client = format!("{} {}", params["clientInfo"]["name"].as_str().unwrap_or("?"), params["clientInfo"]["version"].as_str().unwrap_or(""));
+                margin_core::log_info!("agent connected: {}", client.trim());
                 if let Some(n) = params["clientInfo"]["name"].as_str() {
                     if std::env::var("MARGIN_AGENT_NAME").is_err() {
                         self.author = n.to_string();
@@ -229,7 +237,15 @@ impl Server {
     }
 
     fn call(&mut self, name: &str, a: &Value) -> Result<Value> {
+        let started = std::time::Instant::now();
         let res = self.call_inner(name, a);
+        // which tool, which arguments (names only: values can be note text), how it went
+        let keys: Vec<&str> = a.as_object().map(|o| o.keys().map(String::as_str).collect()).unwrap_or_default();
+        let ms = started.elapsed().as_millis();
+        match &res {
+            Ok(_) => margin_core::log_info!("tool {name}({}) · {ms} ms · ok", keys.join(", ")),
+            Err(e) => margin_core::log_warn!("tool {name}({}) · {ms} ms · failed: {}", keys.join(", "), margin_core::log::clip(&e.0, 300)),
+        }
         if res.is_ok() && Self::WRITES.contains(&name) {
             self.sync();
         }
@@ -239,6 +255,7 @@ impl Server {
     fn sync(&self) {
         if let Some(Err(e)) = margin_core::sync::sync_repo_now(&self.repo, self.notes.root()) {
             eprintln!("margin-mcp: notes sync: {e}");
+            margin_core::log_warn!("notes sync: {e}");
         }
     }
 
